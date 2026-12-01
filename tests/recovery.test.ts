@@ -1,0 +1,57 @@
+// Sauna / red light after workouts — run with `npm test`.
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import * as r from "@/lib/recovery";
+
+const store = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+  removeItem: (k: string) => void store.delete(k),
+};
+
+beforeEach(() => store.clear());
+
+test("the sessions are 15-minute sauna and 12-minute red light, each with a safety note and no health claims", () => {
+  assert.equal(r.RECOVERY.sauna.minutes, 15);
+  assert.equal(r.RECOVERY.redlight.minutes, 12);
+  assert.match(r.RECOVERY.sauna.note, /dizzy/);
+  assert.match(r.RECOVERY.sauna.note, /heart condition|blood-pressure/);
+  assert.match(r.RECOVERY.redlight.note, /device's instructions/);
+  for (const k of r.ORDER) assert.doesNotMatch(r.RECOVERY[k].note, /burn fat|detox|heal|cure|boost|recover faster/i);
+});
+
+test("off by default; the choice is remembered; choosing nothing is the same as off", () => {
+  assert.equal(r.loadRecoveryPlan(), null);
+  r.saveRecoveryPlan({ sauna: true, redlight: false });
+  assert.deepEqual(r.loadRecoveryPlan(), { sauna: true, redlight: false });
+  assert.deepEqual(r.kindsOf(r.loadRecoveryPlan()), ["sauna"]);
+  r.saveRecoveryPlan({ sauna: true, redlight: true });
+  assert.deepEqual(r.kindsOf(r.loadRecoveryPlan()), ["sauna", "redlight"]);
+  r.saveRecoveryPlan({ sauna: false, redlight: false });
+  assert.equal(r.loadRecoveryPlan(), null);
+  r.saveRecoveryPlan(null);
+  assert.equal(r.loadRecoveryPlan(), null);
+  store.set("ags:recovery", "not json");
+  assert.equal(r.loadRecoveryPlan(), null);
+});
+
+test("each workout keeps its own log; undo removes one session", () => {
+  r.saveRecoverySession("2026-12-01|Push", "sauna", { date: "2026-12-01", minutes: 15 });
+  r.saveRecoverySession("2026-12-01|Push", "redlight", { date: "2026-12-01", minutes: 9 });
+  r.saveRecoverySession("2026-12-02|Legs", "sauna", { date: "2026-12-02", minutes: 12 });
+  assert.deepEqual(r.loadRecoveryLog("2026-12-01|Push"), {
+    sauna: { date: "2026-12-01", minutes: 15 },
+    redlight: { date: "2026-12-01", minutes: 9 },
+  });
+  r.clearRecoverySession("2026-12-01|Push", "redlight");
+  assert.deepEqual(r.loadRecoveryLog("2026-12-01|Push"), { sauna: { date: "2026-12-01", minutes: 15 } });
+  assert.deepEqual(r.loadRecoveryLog("2026-12-02|Legs"), { sauna: { date: "2026-12-02", minutes: 12 } });
+  assert.deepEqual(r.loadRecoveryLog("unknown"), {});
+});
+
+test("stored under ags: keys, so backup, restore and Delete everything cover them", () => {
+  r.saveRecoveryPlan({ sauna: true, redlight: false });
+  r.saveRecoverySession("w", "sauna", { date: "2026-12-01", minutes: 15 });
+  assert.ok([...store.keys()].every((k) => k.startsWith("ags:")));
+});

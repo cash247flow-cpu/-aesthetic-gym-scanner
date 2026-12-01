@@ -646,3 +646,52 @@ test("Antagonist week: Your week switches to the diagram's Chest + Biceps + Shou
   await page.getByRole("button", { name: "Reset to my training plan" }).click();
   await expect(page.getByRole("button", { name: "Use the Antagonist week" })).toBeVisible();
 });
+
+test("recovery: add sauna and red light after a workout, time a session, undo, and the choice is remembered", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await openApp(page);
+  await page.locator('button[aria-label^="Push:"]').dispatchEvent("click");
+  await page.waitForSelector("text=Back to home");
+
+  await page.getByRole("button", { name: "+ Add recovery (sauna / red light)" }).click();
+  await page.getByRole("button", { name: "Both" }).click();
+  expect(await page.evaluate(() => localStorage.getItem("ags:recovery"))).toBe('{"sauna":true,"redlight":true}');
+
+  // The Recovery card is last, after the lifts, with a timer for each session.
+  const card = page.locator("[aria-roledescription=slide]").last();
+  await expect(card.getByText("Recovery · after lifting")).toBeVisible();
+  const sauna = card.locator('[aria-label="Sauna timer"]');
+  const red = card.locator('[aria-label="Red light timer"]');
+  await expect(sauna).toContainText("15:00");
+  await expect(red).toContainText("12:00");
+  await expect(sauna).toContainText("check with a doctor first");
+  await expect(red).toContainText("don't look straight into the lights");
+  await shot(page, "recovery-card");
+
+  // Start, then finish early: logged with this workout.
+  await sauna.getByRole("button", { name: "Start sauna" }).click();
+  await expect(sauna.getByRole("button", { name: "Pause" })).toBeVisible();
+  await sauna.getByRole("button", { name: "Done" }).click();
+  await expect(sauna).toContainText("✓ 1 min");
+  const log = await page.evaluate(() => JSON.parse(localStorage.getItem("ags:recovery:log") ?? "{}"));
+  const entries = Object.values(log) as { sauna?: { minutes: number } }[];
+  expect(entries.length).toBe(1);
+  expect(entries[0].sauna?.minutes).toBe(1);
+  await sauna.getByRole("button", { name: "Undo" }).click();
+  await expect(sauna).toContainText("15:00");
+
+  // Drop red light from the card; the choice is remembered for the next workout.
+  await card.getByRole("button", { name: "Red light · 12 min" }).click();
+  await expect(red).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("ags:recovery"))).toBe('{"sauna":true,"redlight":false}');
+  await openApp(page);
+  await page.locator('button[aria-label^="Legs:"]').dispatchEvent("click");
+  await page.waitForSelector("text=Back to home");
+  await expect(page.locator("[aria-roledescription=slide]").last().locator('[aria-label="Sauna timer"]')).toBeAttached();
+
+  // Remove turns it off.
+  await page.locator("[aria-roledescription=slide]").last().getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("button", { name: "+ Add recovery (sauna / red light)" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("ags:recovery"))).toBe('"off"');
+});

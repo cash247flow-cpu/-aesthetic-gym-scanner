@@ -27,6 +27,8 @@ import { WorkoutTimer } from "@/components/WorkoutTimer";
 import { elapsedMs, loadActive, pauseTimer, saveActive, startTimer, type ActiveWorkout } from "@/lib/activeWorkout";
 import { AccentLast, TITLE } from "@/components/ui";
 import { TRANSITION_REST, loadSuperset, withSupersets } from "@/lib/superset";
+import { RecoveryCard } from "@/components/RecoveryCard";
+import { RECOVERY, kindsOf, loadRecoveryPlan, saveRecoveryPlan, type RecoveryPlan } from "@/lib/recovery";
 
 export function formatRest(restSeconds: string): string {
   const nums = restSeconds.split(/[–-]/).map((n) => Number(n.trim()));
@@ -44,7 +46,12 @@ const CARDIO_CHOICE =
 
 type Slide =
   | { kind: "lift"; key: string; ex: PlannedExercise; liftIndex: number }
-  | { kind: "cardio"; key: string };
+  | { kind: "cardio"; key: string }
+  | { kind: "recovery"; key: string };
+
+const RECOVERY_KEY = "__recovery__";
+const RECOVERY_CHOICE =
+  "rounded-full bg-amber-300 px-3 py-1.5 text-sm font-semibold text-zinc-950 transition hover:bg-amber-200 active:scale-95";
 
 export function ResultView({
   plan,
@@ -76,6 +83,9 @@ export function ResultView({
   const [unit, setUnit] = useState<Unit>(loadUnit);
   const [cardio, setCardio] = useState<CardioPlan | null>(loadCardioPlan);
   const [choosingCardio, setChoosingCardio] = useState(false);
+  // Sauna / red light after lifting, remembered like cardio (lib/recovery.ts).
+  const [recovery, setRecovery] = useState<RecoveryPlan | null>(loadRecoveryPlan);
+  const [choosingRecovery, setChoosingRecovery] = useState(false);
   const [active, setActive] = useState(0);
   const [progress, setProgress] = useState<Record<string, { done: number; total: number }>>({});
   const trackRef = useRef<HTMLDivElement>(null);
@@ -88,6 +98,7 @@ export function ResultView({
     ...(cardioSlide && cardio?.position === "before" ? [cardioSlide] : []),
     ...liftSlides,
     ...(cardioSlide && cardio?.position === "after" ? [cardioSlide] : []),
+    ...(recovery ? [{ kind: "recovery", key: RECOVERY_KEY } as Slide] : []),
   ];
   const count = slides.length;
   const liftCount = exercises.length;
@@ -238,6 +249,20 @@ export function ResultView({
     if (moved || !cardio) setTimeout(() => goTo(next.position === "before" ? 0 : liftCount), 50);
   }
 
+  const onRecoveryFinishedChange = useCallback(
+    (finished: boolean) => reportProgress(RECOVERY_KEY, finished ? 1 : 0, 1),
+    [reportProgress],
+  );
+
+  function updateRecovery(next: RecoveryPlan | null) {
+    const adding = !recovery && next;
+    setRecovery(next);
+    saveRecoveryPlan(next);
+    setChoosingRecovery(false);
+    // Recovery is always the last card: show it when first added.
+    if (adding) setTimeout(() => goTo(count), 50);
+  }
+
   function addCardio(position: CardioPosition) {
     setChoosingCardio(false);
     updateCardio({ ...DEFAULT_CARDIO, position });
@@ -360,6 +385,40 @@ export function ResultView({
         </div>
       )}
 
+      {!recovery && (
+        <div className="mt-2">
+          {choosingRecovery ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/30 bg-amber-300/5 p-2.5">
+              <span className="px-1 text-sm text-zinc-300">After lifting:</span>
+              <button type="button" onClick={() => updateRecovery({ sauna: true, redlight: false })} className={RECOVERY_CHOICE}>
+                Sauna · 15 min
+              </button>
+              <button type="button" onClick={() => updateRecovery({ sauna: false, redlight: true })} className={RECOVERY_CHOICE}>
+                Red light · 12 min
+              </button>
+              <button type="button" onClick={() => updateRecovery({ sauna: true, redlight: true })} className={RECOVERY_CHOICE}>
+                Both
+              </button>
+              <button
+                type="button"
+                onClick={() => setChoosingRecovery(false)}
+                className="ml-auto px-2 text-sm text-zinc-500 hover:text-zinc-300"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setChoosingRecovery(true)}
+              className="rounded-full border border-dashed border-amber-300/60 px-3 py-1.5 text-sm font-medium text-amber-200 transition hover:bg-amber-300/10 active:scale-95"
+            >
+              + Add recovery (sauna / red light)
+            </button>
+          )}
+        </div>
+      )}
+
       {count > 0 && (
         <nav ref={navRef} aria-label="Exercises" className="mt-5 scroll-mt-3">
           <div className="flex items-center justify-between gap-2">
@@ -368,6 +427,8 @@ export function ResultView({
                 ? "Workout complete 💪"
                 : current?.kind === "cardio"
                   ? `Cardio · ${cardio?.position === "before" ? "warm-up" : "finisher"}`
+                  : current?.kind === "recovery"
+                    ? "Recovery · after lifting"
                   : `Exercise ${(current?.kind === "lift" ? current.liftIndex : 0) + 1} of ${liftCount}`}
             </p>
             <div className="flex gap-1.5">
@@ -380,6 +441,7 @@ export function ResultView({
               const done = isComplete(sl.key);
               const isCurrent = i === active;
               const isCardio = sl.kind === "cardio";
+              const isRecovery = sl.kind === "recovery";
               return (
                 <Fragment key={sl.key}>
                   {sl.kind === "lift" && sl.liftIndex === firstAbsIndex && sl.liftIndex > 0 && (
@@ -391,21 +453,25 @@ export function ResultView({
                     <button
                       type="button"
                       onClick={() => goTo(i)}
-                      aria-label={`${isCardio && cardio ? `Cardio: ${MACHINE_LABEL[cardio.machine]}` : sl.kind === "lift" ? sl.ex.name : ""}${done ? " (done)" : ""}`}
+                      aria-label={`${isCardio && cardio ? `Cardio: ${MACHINE_LABEL[cardio.machine]}` : isRecovery ? `Recovery: ${kindsOf(recovery).map((k) => RECOVERY[k].label).join(" + ")}` : sl.kind === "lift" ? sl.ex.name : ""}${done ? " (done)" : ""}`}
                       aria-current={isCurrent ? "step" : undefined}
                       className={`grid h-8 w-8 place-items-center rounded-full text-xs font-bold tabular-nums transition active:scale-90 ${
                         done
                           ? isCardio
                             ? "bg-sky-400 text-zinc-950"
-                            : "bg-lime-400 text-zinc-950"
+                            : isRecovery
+                              ? "bg-amber-300 text-zinc-950"
+                              : "bg-lime-400 text-zinc-950"
                           : isCurrent
                             ? "bg-zinc-100 text-zinc-900"
                             : isCardio
                               ? "bg-sky-400/15 text-sky-300"
-                              : "bg-zinc-800 text-zinc-400 hover:text-zinc-100"
+                              : isRecovery
+                                ? "bg-amber-300/15 text-amber-200"
+                                : "bg-zinc-800 text-zinc-400 hover:text-zinc-100"
                       } ${isCurrent && done ? "ring-2 ring-zinc-100 ring-offset-2 ring-offset-zinc-950" : ""}`}
                     >
-                      {done ? "✓" : isCardio ? <RunIcon /> : sl.kind === "lift" ? sl.liftIndex + 1 : null}
+                      {done ? "✓" : isCardio ? <RunIcon /> : isRecovery ? "♨" : sl.kind === "lift" ? sl.liftIndex + 1 : null}
                     </button>
                   </li>
                 </Fragment>
@@ -437,6 +503,14 @@ export function ResultView({
                 onRemove={() => updateCardio(null)}
                 onDone={() => advanceFrom(i)}
                 onFinishedChange={onCardioFinishedChange}
+              />
+            ) : sl.kind === "recovery" && recovery ? (
+              <RecoveryCard
+                owner={cardioOwner}
+                plan={recovery}
+                onChange={updateRecovery}
+                onFinishedChange={onRecoveryFinishedChange}
+                onDone={() => advanceFrom(i)}
               />
             ) : sl.kind === "lift" ? (
               <ExerciseCard
