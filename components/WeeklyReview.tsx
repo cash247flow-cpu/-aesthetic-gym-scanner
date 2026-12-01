@@ -18,6 +18,7 @@ import { PainHoldControl } from "@/components/PainHold";
 import type { WeekMetrics } from "@/lib/review/metrics";
 import { inPeriod, lastCompleted, periodFor, periodLabel, previousPeriod, type Period } from "@/lib/review/period";
 import { dayName, loadMissedNotes } from "@/lib/missed";
+import { ORDER, RECOVERY, loadAllRecovery, loadRecoveryPlan } from "@/lib/recovery";
 import {
   decide,
   decisionHistory,
@@ -32,6 +33,16 @@ import {
 } from "@/lib/review/store";
 
 const pct = (r: number | null) => (r == null ? "—" : `${Math.round(r * 100)}%`);
+
+/** "Sauna 30 min (2 sessions) · Red light 12 min (1 session)", or null when none this week. */
+function recoveryText(m: WeekMetrics): string | null {
+  const parts = ORDER.flatMap((k) => {
+    const r = m.recovery?.[k];
+    if (!r?.sessions) return [];
+    return [`${RECOVERY[k].label} ${r.minutes} min (${r.sessions} session${r.sessions === 1 ? "" : "s"})`];
+  });
+  return parts.length ? parts.join(" · ") : null;
+}
 const next = (p: Period): Period => ({ start: shift(p.start, 7), end: shift(p.end, 7) });
 function shift(d: string, n: number) {
   const x = new Date(d + "T12:00");
@@ -89,6 +100,8 @@ export function WeeklyReview({
   // Notes the user added to missed days in this period (Home → Missed this week). Shown as written.
   const missedNotes = period ? Object.entries(loadMissedNotes()).filter(([d]) => inPeriod(d, period)).sort(([a], [b]) => a.localeCompare(b)) : [];
   const current = periodFor(today, startDay);
+  // Show the sauna & red light line once you've picked or logged either (otherwise it's noise).
+  const usesRecovery = loadRecoveryPlan() !== null || Object.keys(loadAllRecovery()).length > 0;
 
   // The focus approved in the previous review, to ask whether it helped.
   const prevRecord = period ? reviews[previousPeriod(period).start] : undefined;
@@ -260,6 +273,7 @@ export function WeeklyReview({
           </li>
           <li>Habits: {m.habits.rate != null ? `${m.habits.done} of ${m.habits.eligible} (${pct(m.habits.rate)}) · ${m.habits.perfectDays} perfect day${m.habits.perfectDays === 1 ? "" : "s"}` : "not tracked yet"}</li>
           <li>Cardio: {m.cardio.minutes ? `${m.cardio.minutes} min in ${m.cardio.sessions} session${m.cardio.sessions === 1 ? "" : "s"}${m.cardio.steps ? ` · ${m.cardio.steps.toLocaleString()} steps` : ""}` : "none logged"}</li>
+          {(recoveryText(m) || usesRecovery) && <li>Sauna &amp; red light: {recoveryText(m) ?? "none logged"}</li>}
           <li>
             Meals: {m.nutrition.mealsChecked != null ? `${m.nutrition.mealsChecked} plan meals ticked as eaten` : "no meals ticked"}
             <span className="block text-xs text-zinc-500">Ticks show you followed the meal plan, not exactly what or how much you ate.</span>

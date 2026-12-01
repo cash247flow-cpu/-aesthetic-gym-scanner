@@ -8,6 +8,7 @@ import type { DayItem } from "@/lib/missed";
 import type { Macros, MealId } from "@/lib/meals";
 import type { DayTotals } from "@/lib/cronometer";
 import type { CardioStats } from "@/lib/cardioStats";
+import type { RecoveryEntry, RecoveryKind, RecoveryLog } from "@/lib/recovery";
 import type { PhotoMeta } from "@/lib/photos";
 import type { Achievement } from "@/lib/achievements/detect";
 import { COACH } from "@/lib/review/config";
@@ -26,6 +27,8 @@ export type ReviewInput = {
   scheduleFor: (p: Period) => DayItem[] | null;
   cardio: Record<string, CardioStats>; // "date|machine"
   photos: PhotoMeta[];
+  /** Sauna / red light sessions after workouts (workout id → log). Optional: older callers omit it. */
+  recovery?: Record<string, RecoveryLog>;
 };
 
 type Change = { first: number; last: number; change: number; firstDate: string; lastDate: string };
@@ -45,6 +48,8 @@ export type WeekMetrics = {
     trainingMin: number | null;
   };
   cardio: { sessions: number; minutes: number; steps: number; floors: number };
+  /** Optional: reviews saved before this was added don't have it. */
+  recovery?: Record<RecoveryKind, { sessions: number; minutes: number }>;
   strength: { prs: AwardRef[]; prevVolumeLb: number | null; volumeChangePct: number | null };
   awards: AwardRef[];
   habits: { tracked: boolean; done: number; eligible: number; rate: number | null; perfectDays: number; sleepRoutineNights: number; loggedDays: number; restDays?: number };
@@ -163,6 +168,17 @@ export function computeWeek(input: ReviewInput, p: Period): WeekMetrics {
 
   const photos = input.photos.filter((ph) => inPeriod(ph.date, p));
 
+  // Sauna / red light: each session counts on the day it was logged.
+  const recoverySessions = Object.values(input.recovery ?? {}).flatMap((log) =>
+    (Object.entries(log) as [RecoveryKind, RecoveryEntry | undefined][]).filter(
+      (e): e is [RecoveryKind, RecoveryEntry] => !!e[1] && inPeriod(e[1].date, p),
+    ),
+  );
+  const recoveryOf = (k: RecoveryKind) => {
+    const list = recoverySessions.filter(([kind]) => kind === k);
+    return { sessions: list.length, minutes: sum(list.map(([, e]) => e.minutes)) };
+  };
+
   return {
     period: p,
     workouts: {
@@ -182,6 +198,7 @@ export function computeWeek(input: ReviewInput, p: Period): WeekMetrics {
       steps: sum(cardioEntries.map(([, s]) => s.steps)),
       floors: sum(cardioEntries.map(([, s]) => s.floors)),
     },
+    recovery: { sauna: recoveryOf("sauna"), redlight: recoveryOf("redlight") },
     strength: {
       prs: inWeek.filter((a) => PR_TYPES.has(a.type)).map(awardRef),
       prevVolumeLb,

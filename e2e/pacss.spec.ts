@@ -695,3 +695,33 @@ test("recovery: add sauna and red light after a workout, time a session, undo, a
   await expect(page.getByRole("button", { name: "+ Add recovery (sauna / red light)" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("ags:recovery"))).toBe('"off"');
 });
+
+test("weekly review: sauna and red light minutes show for the week; the line stays hidden for people who don't use them", async ({ page, context }) => {
+  await context.clock.setFixedTime(new Date("2026-11-18T12:00:00")); // a Wednesday
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await openApp(page);
+  await go(page, "Progress", "Weekly evolution");
+  await page.locator('button[aria-label="Next week"]').click();
+  await expect(page.getByText("Cardio:", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Sauna & red light:")).toHaveCount(0);
+
+  await page.evaluate(() => {
+    localStorage.setItem("ags:recovery", JSON.stringify({ sauna: true, redlight: true }));
+    localStorage.setItem(
+      "ags:recovery:log",
+      JSON.stringify({
+        "2026-11-16|Push": { sauna: { date: "2026-11-16", minutes: 15 }, redlight: { date: "2026-11-16", minutes: 12 } },
+        "2026-11-17|Legs": { sauna: { date: "2026-11-17", minutes: 10 } },
+        "2026-11-10|Pull": { sauna: { date: "2026-11-10", minutes: 15 } }, // the week before: not counted
+      }),
+    );
+  });
+  await openApp(page);
+  await go(page, "Progress", "Weekly evolution");
+  await page.locator('button[aria-label="Next week"]').click();
+  await expect(page.getByText("Sauna & red light:", { exact: false })).toContainText(
+    "Sauna 25 min (2 sessions) · Red light 12 min (1 session)",
+  );
+  await shot(page, "review-recovery");
+});

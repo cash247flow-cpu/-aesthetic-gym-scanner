@@ -217,3 +217,19 @@ test("photos: overlays use the closest dated measurement and say which day it's 
   assert.equal(closestEntry(entries, "2026-08-01", (e) => e.waistIn != null), null); // waist only 19 days away
   assert.equal(offsetLabel(0), "same day");
 });
+
+test("sauna and red light minutes are totalled for the week, by the day each session was logged", () => {
+  const m = computeWeek(
+    input({
+      recovery: {
+        "2026-10-19|Push": { sauna: { date: "2026-10-19", minutes: 15 }, redlight: { date: "2026-10-19", minutes: 12 } },
+        "2026-10-21|Legs": { sauna: { date: "2026-10-21", minutes: 10 } },
+        "2026-10-26|Pull": { sauna: { date: "2026-10-26", minutes: 15 } }, // next week: not counted
+      },
+    }),
+    W,
+  );
+  assert.deepEqual(m.recovery, { sauna: { sessions: 2, minutes: 25 }, redlight: { sessions: 1, minutes: 12 } });
+  // Without recovery data (older callers): zeros, not an error.
+  assert.deepEqual(computeWeek(input(), W).recovery, { sauna: { sessions: 0, minutes: 0 }, redlight: { sessions: 0, minutes: 0 } });
+});

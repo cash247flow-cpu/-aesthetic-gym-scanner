@@ -13,6 +13,7 @@ import { loadPhotos } from "@/lib/photos";
 import { syncAchievements } from "@/lib/achievements/store";
 import { loadUnit } from "@/components/SetLogger";
 import type { CardioStats } from "@/lib/cardioStats";
+import { loadAllRecovery } from "@/lib/recovery";
 import { REVIEW_RULE_VERSION } from "@/lib/review/config";
 import { averageTrend, computeWeek, type ReviewInput, type WeekMetrics } from "@/lib/review/metrics";
 import { coach, type CheckIn, type CoachResult, type Focus } from "@/lib/review/coach";
@@ -74,6 +75,7 @@ export function gatherInput(): ReviewInput {
     },
     cardio: read<Record<string, CardioStats>>(CARDIO_KEY, {}),
     photos: loadPhotos(),
+    recovery: loadAllRecovery(),
   };
 }
 

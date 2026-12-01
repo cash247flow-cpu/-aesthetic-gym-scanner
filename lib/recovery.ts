@@ -63,6 +63,11 @@ function loadAll(): Record<string, RecoveryLog> {
   }
 }
 
+/** Every workout's recovery log (workout id → sessions done), for the weekly review. */
+export function loadAllRecovery(): Record<string, RecoveryLog> {
+  return loadAll();
+}
+
 /** This workout's recovery log (sessions done so far). */
 export function loadRecoveryLog(owner: string): RecoveryLog {
   return loadAll()[owner] ?? {};
