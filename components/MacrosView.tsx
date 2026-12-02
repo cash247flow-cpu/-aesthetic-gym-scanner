@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccentLast, TITLE } from "@/components/ui";
 import { loadUnit } from "@/components/SetLogger";
 import { loadEntries, trendEntries } from "@/lib/bodyLog";
@@ -12,7 +12,7 @@ import { loadMealEdits, saveMealEdits, type MealEdits } from "@/lib/mealEdits";
 import { recipesAsPlan } from "@/lib/recipeMeals";
 import { loadGrocery, saveGrocery } from "@/lib/nutrition/grocery";
 import { loadInventory } from "@/lib/nutrition/inventory";
-import { addWeekToGrocery, shopText, weekShopping, type ShopResult } from "@/lib/recipeGrocery";
+import { addWeekToGrocery, isRecipeItem, shopText, weekShopping, type ShopResult } from "@/lib/recipeGrocery";
 import { MEAL_LABEL, ROTATION, ROTATION_NOTE, dayTotals, ingredientText, plansFor, totalsOf, type Recipe, type Totals } from "@/lib/recipes";
 
 const n = (v: number) => Math.round(v).toLocaleString();
@@ -300,19 +300,38 @@ function RecipeCard({ recipe }: { recipe: Recipe }) {
 function WeekShopping({ recipes, budget, onGrocery }: { recipes: Recipe[]; budget: number; onGrocery: () => void }) {
   const lines = weekShopping(recipes);
   const [result, setResult] = useState<ShopResult | null>(null);
+  const [onList, setOnList] = useState(() => loadGrocery().some((i) => isRecipeItem(i) && !i.checked));
+  const statusRef = useRef<HTMLDivElement>(null);
+
+  // The result can land under the tab bar on a phone; bring it into view so the tap is clearly done.
+  useEffect(() => {
+    if (result) statusRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }, [result]);
 
   function add() {
     const r = addWeekToGrocery(loadGrocery(), lines, loadInventory(), `recipe week ${n(budget)} kcal`);
     saveGrocery(r.items);
     setResult(r);
+    setOnList(r.items.some((i) => isRecipeItem(i) && !i.checked));
   }
+
+  const parts = result
+    ? [
+        result.added.length > 0 && `Added ${result.added.length} item${result.added.length === 1 ? "" : "s"}.`,
+        result.updated.length > 0 && `Updated ${result.updated.length} item${result.updated.length === 1 ? "" : "s"} already on the list to this week's amounts (not added twice).`,
+        result.listed.length > 0 && `Already on your list, left as is: ${result.listed.join(", ")}.`,
+        result.covered.length > 0 && `Already on hand: ${result.covered.join(", ")}.`,
+        result.unclear.length > 0 && `Full amount, check what you have: ${result.unclear.join(", ")}.`,
+      ].filter(Boolean)
+    : [];
 
   return (
     <section aria-label="Shopping for the week" className="mt-6 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
       <p className="font-semibold">Shopping for the week</p>
       <p className="mt-1 text-xs text-zinc-400">
         Seven days of these recipes by the rotation (salmon at Wednesday and Saturday dinners). Food you&apos;ve confirmed on hand in the
-        food coach is taken off; if an amount is unclear, the full amount is added with a note.
+        food coach is taken off; if an amount is unclear, the full amount is added with a note. A food that&apos;s already on your list is
+        never added twice.
       </p>
       <details className="mt-2">
         <summary className="cursor-pointer text-sm font-semibold text-lime-300/90">What it adds ({lines.length} foods)</summary>
@@ -333,18 +352,11 @@ function WeekShopping({ recipes, budget, onGrocery }: { recipes: Recipe[]; budge
         onClick={add}
         className="mt-3 h-11 w-full rounded-xl bg-lime-400 text-sm font-semibold text-zinc-950 transition hover:bg-lime-300 active:scale-[0.98]"
       >
-        🛒 Add the week to my grocery list
+        {onList ? "🛒 Update the week on my grocery list" : "🛒 Add the week to my grocery list"}
       </button>
       {result && (
-        <div role="status" className="mt-2 text-sm text-zinc-300">
-          <p>
-            {result.added.length
-              ? `Added ${result.added.length} item${result.added.length === 1 ? "" : "s"} to your grocery list.`
-              : "Nothing added — you have it all on hand."}
-            {result.covered.length > 0 && ` Already on hand: ${result.covered.join(", ")}.`}
-            {result.unclear.length > 0 && ` Added in full (check what you have): ${result.unclear.join(", ")}.`}
-            {" "}Tapping again adds another week.
-          </p>
+        <div ref={statusRef} role="status" className="mt-2 scroll-mb-28 text-sm text-zinc-300">
+          <p>{parts.length ? parts.join(" ") : "Nothing to add."}</p>
           <button type="button" onClick={onGrocery} className="mt-1 font-semibold text-lime-300/90 hover:text-lime-200">
             Open grocery list →
           </button>

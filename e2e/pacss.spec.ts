@@ -899,7 +899,7 @@ test("macros & recipes is in More, and opens with the latest body-tracker weight
   await expect(page.locator('[aria-label="Daily calories"]')).toContainText("1,892"); // 172 × 11
 });
 
-test("macros & recipes: a week's shopping goes to the grocery list, less food on hand", async ({ page }) => {
+test("macros & recipes: a week's shopping goes to the grocery list, less food on hand, never twice", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => {
     localStorage.clear();
@@ -917,6 +917,12 @@ test("macros & recipes: a week's shopping goes to the grocery list, less food on
   const list = await page.evaluate(() => JSON.parse(localStorage.getItem("ags:nutrition:grocery")!));
   expect(list.find((i: { name: string }) => i.name === "Wild salmon")).toMatchObject({ qty: 1000, unit: "g", from: "meal" });
   expect(list.find((i: { name: string }) => i.name === "Sardines")).toBeUndefined();
+  // A second tap updates the same lines instead of adding another week or duplicates.
+  await shop.locator('button:has-text("Update the week on my grocery list")').click();
+  await expect(shop.locator("[role=status]")).toContainText("not added twice");
+  const again = await page.evaluate(() => JSON.parse(localStorage.getItem("ags:nutrition:grocery")!));
+  expect(again.map((i: { id: string }) => i.id)).toEqual(list.map((i: { id: string }) => i.id));
+  expect(again.find((i: { name: string }) => i.name === "Wild salmon").qty).toBe(1000);
   await shop.locator('button:has-text("Open grocery list")').click();
   await expect(page.locator("text=Wild salmon").first()).toBeVisible();
   await page.locator("button:has-text('Back')").first().click();

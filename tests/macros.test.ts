@@ -163,11 +163,50 @@ test("food on hand is taken off; unclear amounts are added in full with a note; 
   assert.match(byName.get("Black lentils")!.note, /check/);
   assert.equal(byName.get("Tilapia")!.qty, 420);
   for (const i of res.items) assert.equal(i.from, "meal");
-  // Tapping again merges into the same lines (another week), not duplicates.
+  // Tapping again updates the same lines to this week's amounts — no duplicates, no second week.
   const again = addWeekToGrocery(res.items, lines, have, "recipe week 1,650 kcal", 2);
   assert.equal(again.items.length, res.items.length);
-  assert.equal(new Map(again.items.map((i) => [i.name, i])).get("Tilapia")!.qty, 840);
+  assert.equal(again.added.length, 0);
+  assert.equal(again.updated.length, res.added.length);
+  assert.equal(new Map(again.items.map((i) => [i.name, i])).get("Tilapia")!.qty, 420);
+  assert.deepEqual(again.items.map((i) => i.id), res.items.map((i) => i.id)); // same lines, same order
 });
+
+test("never duplicates a food already on the list; old duplicate recipe lines collapse into one", () => {
+  const lines = weekShopping(r.plansFor(1650).recipes);
+  const item = (name: string, extra: Partial<import("@/lib/nutrition/grocery").GroceryItem> = {}) => ({
+    id: name + (extra.note ?? "") + (extra.checked ? "x" : ""),
+    name,
+    qty: 100,
+    unit: "g" as const,
+    checked: false,
+    note: "",
+    from: "manual" as const,
+    addedAt: 0,
+    ...extra,
+  });
+  const list = [
+    item("Salmon fillets"), // the user's own entry, different name
+    item("Chicken breast", { checked: true }), // already in the basket
+    // Two recipe lines for the same food, as an earlier version could leave after repeated taps.
+    item("Tilapia", { from: "meal", note: "recipe week 1,650 kcal", qty: 420 }),
+    item("Tilapia", { from: "meal", note: "recipe week 1,815 kcal", qty: 560, unit: "g" }),
+    item("Kiwi", { from: "meal", note: "recipe week 1,650 kcal", qty: 7, unit: "item", checked: true }), // in basket
+  ];
+  const res = addWeekToGrocery(list, lines, [], "recipe week 1,650 kcal", 9);
+  const named = (n: string) => res.items.filter((i) => i.name === n);
+  assert.equal(named("Wild salmon").length, 0, "the user's Salmon fillets cover it");
+  assert.equal(named("Salmon fillets").length, 1);
+  assert.equal(named("Chicken breast").length, 1, "basket item left alone, nothing added");
+  assert.equal(named("Tilapia").length, 1);
+  assert.equal(named("Tilapia")[0].qty, 420);
+  assert.equal(named("Kiwi").length, 1);
+  assert.deepEqual(res.listed.sort(), ["Chicken breast", "Kiwi", "Wild salmon"]);
+  assert.deepEqual(res.updated.map((l) => l.name), ["Tilapia"]);
+  // Every food appears at most once.
+  for (const l of lines) assert.ok(res.items.filter((i) => SHOP_MATCH(l.name, i.name)).length <= 1, l.name);
+});
+const SHOP_MATCH = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 // ─── Recipes as the Meal plan ───────────────────────────────────────────
 import { MEALS } from "@/lib/meals";

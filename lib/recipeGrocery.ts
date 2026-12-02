@@ -5,7 +5,8 @@
 // (no amount, a unit that doesn't convert, or lentils / quinoa, whose recipe amounts are cooked
 // weight while food on hand is usually dry) is added in full with a note, never guessed.
 
-import { addGrocery, type GroceryItem } from "@/lib/nutrition/grocery";
+import type { GroceryItem } from "@/lib/nutrition/grocery";
+import { newId } from "@/lib/nutrition/store";
 import { gramsAvailable, type InventoryItem, type Unit } from "@/lib/nutrition/inventory";
 import { ROTATION, SARDINE_CAN_G, type Recipe } from "@/lib/recipes";
 
@@ -84,34 +85,65 @@ function amountIn(unit: ShopUnit, x: InventoryItem): number | null {
   return u === "item" ? x.qty : u === "dozen" ? x.qty * 12 : null;
 }
 
-export type ShopResult = { items: GroceryItem[]; added: ShopLine[]; covered: string[]; unclear: string[] };
+export type ShopResult = {
+  items: GroceryItem[];
+  /** New lines on the list. */
+  added: ShopLine[];
+  /** Recipe lines already on the list, set to this week's amount (never added to). */
+  updated: ShopLine[];
+  /** Foods already on the list under the user's own entry, or already in the basket: left alone. */
+  listed: string[];
+  covered: string[];
+  unclear: string[];
+};
 
-/** Adds the week's missing amounts to the grocery list (merging with matching items already on it). */
+/** A line this feature put on the list (older ones are recognised by their "recipe week" note). */
+export const isRecipeItem = (i: GroceryItem) => i.from === "meal" && /recipe week/i.test(i.note);
+
+/**
+ * Puts the week's missing amounts on the grocery list without ever duplicating a food:
+ *  - a recipe line still to buy is set to this week's amount (several such lines collapse into one);
+ *  - a food already on the list some other way (your own item, or one ticked into the basket) is left alone;
+ *  - otherwise a new line is added.
+ * So tapping again updates the list rather than adding another week.
+ */
 export function addWeekToGrocery(grocery: GroceryItem[], lines: ShopLine[], inventory: InventoryItem[], label: string, now = Date.now()): ShopResult {
   let items = grocery;
-  const added: ShopLine[] = [];
-  const covered: string[] = [];
-  const unclear: string[] = [];
+  const res: Omit<ShopResult, "items"> = { added: [], updated: [], listed: [], covered: [], unclear: [] };
   for (const l of lines) {
+    const match = SHOP[l.key]?.match ?? new RegExp(`^${l.name}$`, "i");
+    const same = items.filter((i) => match.test(i.name));
+    const open = same.filter((i) => isRecipeItem(i) && !i.checked);
     const have = onHand(l, inventory);
     let qty = l.qty;
     const notes = [l.note, label];
     if (have === "unclear") {
-      unclear.push(l.name);
       notes.unshift("some on hand: check");
     } else if (have !== null) {
       qty = l.unit === "g" || l.unit === "ml" ? Math.ceil((l.qty - have) / 10) * 10 : Math.ceil(l.qty - have);
-      if (qty <= 0) {
-        covered.push(l.name);
-        continue;
-      }
       notes.unshift(`after ${Math.round(have * 10) / 10}${l.unit === "g" || l.unit === "ml" ? ` ${l.unit}` : ""} on hand`);
     }
+    if (qty <= 0) {
+      // Enough on hand: an old recipe line for it is no longer needed.
+      items = items.filter((i) => !open.includes(i));
+      res.covered.push(l.name);
+      continue;
+    }
+    if (have === "unclear") res.unclear.push(l.name);
+    const fresh: GroceryItem = { id: newId(), name: l.name, qty, unit: l.unit, checked: false, note: notes.filter(Boolean).join(" · ").slice(0, 80), from: "meal", addedAt: now };
     const line = { ...l, qty };
-    items = addGrocery(items, { name: l.name, qty, unit: l.unit, note: notes.filter(Boolean).join(" · "), from: "meal" }, now);
-    added.push(line);
+    if (open.length) {
+      const at = items.indexOf(open[0]);
+      items = items.flatMap((i, k) => (k === at ? [{ ...fresh, id: i.id, addedAt: i.addedAt }] : open.includes(i) ? [] : [i]));
+      res.updated.push(line);
+    } else if (same.length) {
+      res.listed.push(l.name);
+    } else {
+      items = [...items, fresh].slice(0, 200);
+      res.added.push(line);
+    }
   }
-  return { items, added, covered, unclear };
+  return { items, ...res };
 }
 
 export const shopText = (l: Pick<ShopLine, "qty" | "unit">) =>
