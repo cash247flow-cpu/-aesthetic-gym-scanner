@@ -63,3 +63,17 @@ test("referral: random opaque tokens and links only for a configured https base"
   assert.equal(link, "https://example.com/join?ref=AbCdEfGh2345&coach=coach-sam");
   assert.ok(!/local-|@|%40/.test(link!)); // no profile id or email
 });
+
+test("weekly wins: sauna and red light minutes can go on the card, after the training numbers", () => {
+  const rec = (sauna: number, redlight: number) => ({
+    ...computeWeek(base, W),
+    recovery: { sauna: { sessions: sauna ? 1 : 0, minutes: sauna }, redlight: { sessions: redlight ? 1 : 0, minutes: redlight } },
+  });
+  const both = winCandidates(rec(25, 12), "lb").find((x) => x.key === "recovery");
+  assert.deepEqual(both, { key: "recovery", value: "37", label: "Sauna & red light minutes", sub: "Sauna 25 · Red light 12" });
+  assert.equal(winCandidates(rec(0, 12), "lb").find((x) => x.key === "recovery")?.sub, "Red light 12");
+  // Nothing logged (or an older saved review without these numbers): not offered, never a zero.
+  assert.equal(winCandidates(rec(0, 0), "lb").find((x) => x.key === "recovery"), undefined);
+  const old = { ...computeWeek(base, W), recovery: undefined };
+  assert.equal(winCandidates(old, "lb").find((x) => x.key === "recovery"), undefined);
+});

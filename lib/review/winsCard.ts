@@ -3,7 +3,7 @@
 
 import type { WeekMetrics } from "@/lib/review/metrics";
 
-export type WinKey = "workouts" | "prs" | "habits" | "cardio" | "volume" | "weight" | "waist" | "bodyfat";
+export type WinKey = "workouts" | "prs" | "habits" | "cardio" | "volume" | "recovery" | "weight" | "waist" | "bodyfat";
 export type WinMetric = { key: WinKey; value: string; label: string; sub?: string; body?: boolean };
 
 const pct = (r: number) => `${Math.round(r * 100)}%`;
@@ -25,6 +25,13 @@ export function winCandidates(m: WeekMetrics, unit: "lb" | "kg"): WinMetric[] {
   if (w.volumeLb > 0) {
     const v = unit === "kg" ? Math.round(w.volumeLb / 2.20462) : w.volumeLb;
     out.push({ key: "volume", value: n(v), label: `${unit} lifted`, sub: `${w.sets} sets` });
+  }
+  // Sauna / red light: after the training numbers, so the default four picks stay as they were.
+  const rec = m.recovery;
+  const recMinutes = rec ? rec.sauna.minutes + rec.redlight.minutes : 0;
+  if (rec && recMinutes > 0) {
+    const parts = [rec.sauna.minutes ? `Sauna ${n(rec.sauna.minutes)}` : "", rec.redlight.minutes ? `Red light ${n(rec.redlight.minutes)}` : ""].filter(Boolean);
+    out.push({ key: "recovery", value: n(recMinutes), label: "Sauna & red light minutes", sub: parts.join(" · ") });
   }
   if (m.body.avgChangeLb != null) {
     const c = unit === "kg" ? Math.round((m.body.avgChangeLb / 2.20462) * 10) / 10 : m.body.avgChangeLb;

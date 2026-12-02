@@ -725,3 +725,31 @@ test("weekly review: sauna and red light minutes show for the week; the line sta
   );
   await shot(page, "review-recovery");
 });
+
+test("weekly wins card: sauna and red light minutes can be shown on the card", async ({ page, context }) => {
+  await context.clock.setFixedTime(new Date("2026-11-18T12:00:00")); // a Wednesday
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("ags:recovery", JSON.stringify({ sauna: true, redlight: true }));
+    localStorage.setItem(
+      "ags:recovery:log",
+      JSON.stringify({
+        "2026-11-16|Push": { sauna: { date: "2026-11-16", minutes: 15 }, redlight: { date: "2026-11-16", minutes: 12 } },
+        "2026-11-17|Legs": { sauna: { date: "2026-11-17", minutes: 10 } },
+      }),
+    );
+  });
+  await openApp(page);
+  await go(page, "Progress", "Weekly evolution");
+  await page.locator('button[aria-label="Next week"]').click();
+  await page.locator('button:has-text("Share Weekly Wins")').click();
+  await page.waitForSelector('img[alt="Weekly Wins preview"]');
+  const item = page.locator('label:has-text("Sauna & red light minutes: 37")');
+  await expect(item).toBeVisible();
+  await expect(item).toContainText("Sauna 25 · Red light 12");
+  await expect(item.locator("input")).toBeChecked(); // fewer than four wins this week, so it's picked by default
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator('button:has-text("Save image")').click()]);
+  expect(dl.suggestedFilename()).toMatch(/\.png$/);
+  await page.locator('img[alt="Weekly Wins preview"]').screenshot({ path: test.info().outputPath("wins-recovery.png") });
+});
