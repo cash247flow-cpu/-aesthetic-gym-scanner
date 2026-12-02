@@ -55,3 +55,15 @@ test("stored under ags: keys, so backup, restore and Delete everything cover the
   r.saveRecoverySession("w", "sauna", { date: "2026-12-01", minutes: 15 });
   assert.ok([...store.keys()].every((k) => k.startsWith("ags:")));
 });
+
+test("weekly totals count sessions and minutes logged between two dates, inclusive", () => {
+  r.saveRecoverySession("2026-11-15|Push", "sauna", { date: "2026-11-15", minutes: 15 });
+  r.saveRecoverySession("2026-11-16|Legs", "sauna", { date: "2026-11-16", minutes: 10 });
+  r.saveRecoverySession("2026-11-16|Legs", "redlight", { date: "2026-11-16", minutes: 12 });
+  r.saveRecoverySession("2026-11-14|Pull", "sauna", { date: "2026-11-14", minutes: 15 }); // the week before
+  assert.deepEqual(r.recoveryTotals("2026-11-15", "2026-11-18"), {
+    sauna: { sessions: 2, minutes: 25 },
+    redlight: { sessions: 1, minutes: 12 },
+  });
+  assert.deepEqual(r.recoveryTotals("2026-11-20", "2026-11-21"), { sauna: { sessions: 0, minutes: 0 }, redlight: { sessions: 0, minutes: 0 } });
+});

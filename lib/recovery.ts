@@ -68,6 +68,23 @@ export function loadAllRecovery(): Record<string, RecoveryLog> {
   return loadAll();
 }
 
+/** Sessions and minutes per kind logged between two dates (inclusive), e.g. this week so far. */
+export function recoveryTotals(from: string, to: string): Record<RecoveryKind, { sessions: number; minutes: number }> {
+  const out: Record<RecoveryKind, { sessions: number; minutes: number }> = {
+    sauna: { sessions: 0, minutes: 0 },
+    redlight: { sessions: 0, minutes: 0 },
+  };
+  for (const log of Object.values(loadAll()))
+    for (const k of ORDER) {
+      const e = log?.[k];
+      if (e && typeof e.date === "string" && e.date >= from && e.date <= to && Number.isFinite(e.minutes)) {
+        out[k].sessions += 1;
+        out[k].minutes += e.minutes;
+      }
+    }
+  return out;
+}
+
 /** This workout's recovery log (sessions done so far). */
 export function loadRecoveryLog(owner: string): RecoveryLog {
   return loadAll()[owner] ?? {};
