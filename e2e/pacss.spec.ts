@@ -754,30 +754,39 @@ test("weekly wins card: sauna and red light minutes can be shown on the card", a
   await page.locator('img[alt="Weekly Wins preview"]').screenshot({ path: test.info().outputPath("wins-recovery.png") });
 });
 
-test("progress tab: this week's sauna and red light totals, hidden until a session is logged", async ({ page, context }) => {
+test("progress tab: sauna and red light totals this week and all time, hidden until a session is logged", async ({ page, context }) => {
   await context.clock.setFixedTime(new Date("2026-11-18T12:00:00")); // a Wednesday; the week started Sun Nov 15
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await openApp(page);
   await go(page, "Progress");
-  await expect(page.locator('[aria-label="Sauna and red light this week"]')).toHaveCount(0);
+  await expect(page.locator('[aria-label="Sauna and red light"]')).toHaveCount(0);
+
+  // Only last week's session: the banner shows, with "none yet" for this week.
+  await page.evaluate(() =>
+    localStorage.setItem("ags:recovery:log", JSON.stringify({ "2026-11-13|Pull": { sauna: { date: "2026-11-13", minutes: 15 } } })),
+  );
+  await openApp(page);
+  await go(page, "Progress");
+  const banner = page.locator('[aria-label="Sauna and red light"]');
+  await expect(banner).toContainText("this week: none yet");
+  await expect(banner).toContainText("All time: Sauna 15 min (1 session)");
 
   await page.evaluate(() =>
     localStorage.setItem(
       "ags:recovery:log",
       JSON.stringify({
+        "2026-11-13|Pull": { sauna: { date: "2026-11-13", minutes: 15 } }, // last week: all time only
         "2026-11-16|Push": { sauna: { date: "2026-11-16", minutes: 15 }, redlight: { date: "2026-11-16", minutes: 12 } },
         "2026-11-17|Legs": { sauna: { date: "2026-11-17", minutes: 10 } },
-        "2026-11-13|Pull": { sauna: { date: "2026-11-13", minutes: 15 } }, // last week: not counted
       }),
     ),
   );
   await openApp(page);
   await go(page, "Progress");
-  await expect(page.locator('[aria-label="Sauna and red light this week"]')).toContainText(
-    "Sauna 25 min (2 sessions) · Red light 12 min (1 session)",
-  );
-  await page.locator('[aria-label="Sauna and red light this week"]').screenshot({ path: test.info().outputPath("progress-recovery.png") });
+  await expect(banner).toContainText("this week: Sauna 25 min (2 sessions) · Red light 12 min (1 session)");
+  await expect(banner).toContainText("All time: Sauna 40 min (3 sessions) · Red light 12 min (1 session)");
+  await banner.screenshot({ path: test.info().outputPath("progress-recovery.png") });
 });
 
 test("recovery: the sauna length can be set from 5 to 25 minutes and is remembered", async ({ page }) => {

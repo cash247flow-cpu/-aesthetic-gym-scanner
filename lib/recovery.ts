@@ -30,9 +30,14 @@ export type RecoveryLog = Partial<Record<RecoveryKind, RecoveryEntry>>;
 
 const PLAN_KEY = "ags:recovery";
 const LOG_KEY = "ags:recovery:log";
+/** Running totals of sessions that have left the detailed log, so all-time totals stay exact. */
+const ARCHIVE_KEY = "ags:recovery:archived";
 const OFF = "off";
-/** Older logs beyond this many workouts are dropped. */
-const MAX_LOGGED = 120;
+/** The detailed log keeps this many workouts; older ones move into the archived totals. */
+export const MAX_LOGGED = 120;
+
+export type RecoveryTotals = Record<RecoveryKind, { sessions: number; minutes: number }>;
+const zero = (): RecoveryTotals => ({ sauna: { sessions: 0, minutes: 0 }, redlight: { sessions: 0, minutes: 0 } });
 
 export const RECOVERY: Record<RecoveryKind, { label: string; minutes: number; note: string }> = {
   sauna: {
@@ -95,21 +100,42 @@ export function loadAllRecovery(): Record<string, RecoveryLog> {
   return loadAll();
 }
 
-/** Sessions and minutes per kind logged between two dates (inclusive), e.g. this week so far. */
-export function recoveryTotals(from: string, to: string): Record<RecoveryKind, { sessions: number; minutes: number }> {
-  const out: Record<RecoveryKind, { sessions: number; minutes: number }> = {
-    sauna: { sessions: 0, minutes: 0 },
-    redlight: { sessions: 0, minutes: 0 },
-  };
-  for (const log of Object.values(loadAll()))
+/** Adds the sessions in these workout logs (optionally only those within two dates) to `out`. */
+function addLogs(out: RecoveryTotals, logs: RecoveryLog[], from?: string, to?: string): RecoveryTotals {
+  for (const log of logs)
     for (const k of ORDER) {
       const e = log?.[k];
-      if (e && typeof e.date === "string" && e.date >= from && e.date <= to && Number.isFinite(e.minutes)) {
-        out[k].sessions += 1;
-        out[k].minutes += e.minutes;
-      }
+      if (!e || typeof e.date !== "string" || !Number.isFinite(e.minutes)) continue;
+      if ((from && e.date < from) || (to && e.date > to)) continue;
+      out[k].sessions += 1;
+      out[k].minutes += e.minutes;
     }
   return out;
+}
+
+/** Sessions and minutes per kind logged between two dates (inclusive), e.g. this week so far. */
+export function recoveryTotals(from: string, to: string): RecoveryTotals {
+  return addLogs(zero(), Object.values(loadAll()), from, to);
+}
+
+function loadArchive(): RecoveryTotals {
+  const out = zero();
+  try {
+    const parsed = JSON.parse(localStorage.getItem(ARCHIVE_KEY) ?? "{}");
+    for (const k of ORDER) {
+      const t = parsed?.[k];
+      if (t && Number.isFinite(t.sessions) && Number.isFinite(t.minutes) && t.sessions >= 0 && t.minutes >= 0)
+        out[k] = { sessions: t.sessions, minutes: t.minutes };
+    }
+  } catch {
+    /* unreadable: start from zero */
+  }
+  return out;
+}
+
+/** Every session ever logged: the archived totals plus everything still in the detailed log. */
+export function recoveryAllTime(): RecoveryTotals {
+  return addLogs(loadArchive(), Object.values(loadAll()));
 }
 
 /** This workout's recovery log (sessions done so far). */
@@ -123,7 +149,12 @@ export function saveRecoverySession(owner: string, kind: RecoveryKind, entry: Re
     const all = loadAll();
     all[owner] = { ...all[owner], [kind]: entry };
     const owners = Object.keys(all);
-    for (const old of owners.slice(0, Math.max(0, owners.length - MAX_LOGGED))) delete all[old];
+    const leaving = owners.slice(0, Math.max(0, owners.length - MAX_LOGGED)).filter((o) => o !== owner);
+    if (leaving.length) {
+      // Keep all-time totals exact: count the oldest workouts into the archive before dropping them.
+      localStorage.setItem(ARCHIVE_KEY, JSON.stringify(addLogs(loadArchive(), leaving.map((o) => all[o]))));
+      for (const old of leaving) delete all[old];
+    }
     localStorage.setItem(LOG_KEY, JSON.stringify(all));
   } catch {
     /* ignore */

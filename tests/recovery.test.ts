@@ -95,3 +95,22 @@ test("the red light length is adjustable from 5 to 20 minutes (default 12), sepa
   store.set("ags:recovery", JSON.stringify({ sauna: false, redlight: true, redlightMinutes: 99 }));
   assert.equal(r.minutesFor("redlight", r.loadRecoveryPlan()), 20);
 });
+
+test("all-time totals stay exact when old workouts leave the detailed log", () => {
+  // 125 workouts, one 10-minute sauna each, then a 12-minute red light on the newest.
+  for (let i = 0; i < 125; i++) {
+    const d = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    r.saveRecoverySession(`${d}|Push`, "sauna", { date: d, minutes: 10 });
+  }
+  r.saveRecoverySession("2026-05-05|Push", "redlight", { date: "2026-05-05", minutes: 12 });
+  const log = JSON.parse(store.get("ags:recovery:log")!);
+  assert.equal(Object.keys(log).length, r.MAX_LOGGED); // the detailed log stays bounded
+  assert.deepEqual(JSON.parse(store.get("ags:recovery:archived")!), {
+    sauna: { sessions: 5, minutes: 50 },
+    redlight: { sessions: 0, minutes: 0 },
+  });
+  assert.deepEqual(r.recoveryAllTime(), { sauna: { sessions: 125, minutes: 1250 }, redlight: { sessions: 1, minutes: 12 } });
+  // A broken archive counts as zero rather than breaking the totals.
+  store.set("ags:recovery:archived", "not json");
+  assert.equal(r.recoveryAllTime().sauna.sessions, 120);
+});

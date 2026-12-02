@@ -12,7 +12,15 @@ import { weekCounts, weekStatus } from "@/lib/missed";
 import { loadOverload, saveOverload } from "@/lib/overload";
 import { loadSuperset, saveSuperset } from "@/lib/superset";
 import { statsTotal, weekStartOf } from "@/lib/cardioStats";
-import { ORDER, RECOVERY, recoveryTotals } from "@/lib/recovery";
+import { ORDER, RECOVERY, recoveryAllTime, recoveryTotals, type RecoveryTotals } from "@/lib/recovery";
+
+/** "Sauna 25 min (2 sessions) · Red light 12 min (1 session)", or null when there are none. */
+function recoveryLine(t: RecoveryTotals): string | null {
+  const parts = ORDER.filter((k) => t[k].sessions > 0).map(
+    (k) => `${RECOVERY[k].label} ${t[k].minutes.toLocaleString()} min (${t[k].sessions} session${t[k].sessions === 1 ? "" : "s"})`,
+  );
+  return parts.length ? parts.join(" · ") : null;
+}
 import { EVENT_LABEL, loadEvents, type EventName } from "@/lib/events";
 import { referralUrl } from "@/lib/achievements/sharePrefs";
 import { requestPersistentStorage, storageStatus, type StorageStatus } from "@/lib/storageInfo";
@@ -64,7 +72,8 @@ export function ProgressHub({
   const [lastWeight, setLastWeight] = useState<string | null>(null);
   const [plan, setPlan] = useState<{ done: number; madeUp: number; missed: number } | null>(null);
   const [cardioStats, setCardioStats] = useState<{ steps: number; floors: number } | null>(null);
-  const [recoveryWeek, setRecoveryWeek] = useState<ReturnType<typeof recoveryTotals> | null>(null);
+  const [recoveryWeek, setRecoveryWeek] = useState<RecoveryTotals | null>(null);
+  const [recoveryAll, setRecoveryAll] = useState<RecoveryTotals | null>(null);
 
   useEffect(() => {
     const t = todayStr();
@@ -78,6 +87,7 @@ export function ProgressHub({
     setPlan(weekCounts(weekStatus()));
     setCardioStats(statsTotal(weekStartOf(todayStr())));
     setRecoveryWeek(recoveryTotals(weekStartOf(todayStr()), todayStr()));
+    setRecoveryAll(recoveryAllTime());
     const last = [...loadEntries()].sort((a, b) => a.date.localeCompare(b.date)).pop();
     // With the app lock on, don't show body numbers outside the locked screens.
     setLastWeight(loadLock() ? "🔒 Locked · weight, graph, scale photos and reports" : last ? `Last weigh-in ${formatWeight(last.weightLb, loadUnit())} · ${last.date}` : null);
@@ -113,15 +123,15 @@ export function ProgressHub({
         </p>
       )}
 
-      {recoveryWeek && ORDER.some((k) => recoveryWeek[k].sessions > 0) && (
-        <p aria-label="Sauna and red light this week" className="mt-3 rounded-2xl border border-amber-300/30 bg-amber-300/5 px-4 py-2.5 text-sm text-amber-100">
-          ♨️ Sauna &amp; red light this week:{" "}
-          <span className="font-bold">
-            {ORDER.filter((k) => recoveryWeek[k].sessions > 0)
-              .map((k) => `${RECOVERY[k].label} ${recoveryWeek[k].minutes} min (${recoveryWeek[k].sessions} session${recoveryWeek[k].sessions === 1 ? "" : "s"})`)
-              .join(" · ")}
-          </span>
-        </p>
+      {recoveryWeek && recoveryAll && ORDER.some((k) => recoveryAll[k].sessions > 0) && (
+        <div aria-label="Sauna and red light" className="mt-3 rounded-2xl border border-amber-300/30 bg-amber-300/5 px-4 py-2.5 text-sm text-amber-100">
+          <p>
+            ♨️ Sauna &amp; red light this week: <span className="font-bold">{recoveryLine(recoveryWeek) ?? "none yet"}</span>
+          </p>
+          <p className="mt-0.5 text-xs text-amber-100/80">
+            All time: <span className="font-semibold">{recoveryLine(recoveryAll)}</span>
+          </p>
+        </div>
       )}
 
       <div className="mt-4">
