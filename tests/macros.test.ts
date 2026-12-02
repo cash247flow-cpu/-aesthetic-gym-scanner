@@ -123,3 +123,48 @@ test("'why it works' notes stay to meal structure — no health claims", () => {
   assert.doesNotMatch(r.ROTATION_NOTE, /EPA|DHA|omega/);
   assert.equal(r.ROTATION.filter((d) => d.dinner.startsWith("Salmon")).map((d) => d.day).join(","), "Wed,Sat");
 });
+
+// ─── A week's shopping ──────────────────────────────────────────────────
+import { addWeekToGrocery, onHand, weekShopping } from "@/lib/recipeGrocery";
+import type { InventoryItem } from "@/lib/nutrition/inventory";
+
+const inv = (name: string, qty: number | null, unit: InventoryItem["unit"]): InventoryItem => ({ id: name, name, qty, unit, note: "", source: "manual", addedAt: 0 });
+
+test("a week by the rotation: 7 of each day, salmon instead of chicken at the two salmon dinners", () => {
+  const lines = new Map(weekShopping(r.plansFor(1650).recipes).map((l) => [l.key, l]));
+  assert.deepEqual([lines.get("wild salmon")!.qty, lines.get("wild salmon")!.unit], [1000, "g"]); // 7 × 100 lunch + 2 × 150 dinner
+  assert.equal(lines.get("chicken breast")!.qty, 1100); // 7 × 50 lunch + 5 × 150 dinner
+  assert.deepEqual([lines.get("egg whites")!.qty, lines.get("egg whites")!.unit], [49, "item"]);
+  assert.deepEqual([lines.get("sardines")!.qty, lines.get("sardines")!.unit], [7, "can"]);
+  assert.equal(lines.get("kiwi")!.qty, 7); // two halves a day
+  assert.deepEqual([lines.get("olive oil")!.qty, lines.get("olive oil")!.unit], [70, "ml"]); // 2 tsp a day ≈ 10 ml
+  assert.match(lines.get("black lentils")!.note, /cooked weight/);
+});
+
+test("food on hand is taken off; unclear amounts are added in full with a note; nothing on hand is untouched", () => {
+  const lines = weekShopping(r.plansFor(1650).recipes);
+  const have = [
+    inv("Eggs", 2, "dozen"), // 24 → 25 more
+    inv("Sardines", 10, "can"), // enough → skipped
+    inv("Salmon fillet", 1, "lb"), // 454 g → 550 g more
+    inv("Black lentils (dry)", 500, "g"), // cooked vs dry → unclear
+    inv("Olive oil", 1, "bottle"), // no conversion → unclear
+    inv("Spinach", null, null), // no amount → unclear
+  ];
+  assert.equal(onHand(lines.find((l) => l.key === "tilapia")!, have), null);
+  const res = addWeekToGrocery([], lines, have, "recipe week 1,650 kcal", 1);
+  const byName = new Map(res.items.map((i) => [i.name, i]));
+  assert.equal(byName.get("Eggs")!.qty, 25);
+  assert.equal(byName.get("Wild salmon")!.qty, 550);
+  assert.ok(!byName.has("Sardines"));
+  assert.deepEqual(res.covered, ["Sardines"]);
+  assert.deepEqual(res.unclear.sort(), ["Black lentils", "Olive oil", "Spinach"]);
+  assert.equal(byName.get("Black lentils")!.qty, 1400);
+  assert.match(byName.get("Black lentils")!.note, /check/);
+  assert.equal(byName.get("Tilapia")!.qty, 420);
+  for (const i of res.items) assert.equal(i.from, "meal");
+  // Tapping again merges into the same lines (another week), not duplicates.
+  const again = addWeekToGrocery(res.items, lines, have, "recipe week 1,650 kcal", 2);
+  assert.equal(again.items.length, res.items.length);
+  assert.equal(new Map(again.items.map((i) => [i.name, i])).get("Tilapia")!.qty, 840);
+});

@@ -474,7 +474,16 @@ export default function Home() {
         />
       )}
 
-      {view.state === "macros" && <MacrosView onBack={back} onMealPlan={() => go("meals", { state: "macros" })} />}
+      {view.state === "macros" && (
+        <MacrosView
+          onBack={back}
+          onMealPlan={() => go("meals", { state: "macros" })}
+          onGrocery={() => {
+            setReturnTo((stack) => [...stack.slice(-5), { state: "macros" }]);
+            show({ state: "coach", tab: "grocery" });
+          }}
+        />
+      )}
 
       {view.state === "supps" && <SupplementsView onBack={back} />}
 

@@ -898,3 +898,27 @@ test("macros & recipes is in More, and opens with the latest body-tracker weight
   await expect(page.getByLabel("Body weight in lb")).toHaveValue("172");
   await expect(page.locator('[aria-label="Daily calories"]')).toContainText("1,892"); // 172 × 11
 });
+
+test("macros & recipes: a week's shopping goes to the grocery list, less food on hand", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("ags:macros:calc", JSON.stringify({ weightLb: 165, mode: "aggressive" }));
+    localStorage.setItem("ags:nutrition:inventory", JSON.stringify([{ id: "s", name: "Sardines", qty: 10, unit: "can", note: "", source: "manual", addedAt: Date.now() }]));
+  });
+  await openApp(page);
+  await go(page, "More", "Macros & recipes");
+  const shop = page.locator('[aria-label="Shopping for the week"]');
+  expect(await page.evaluate(() => localStorage.getItem("ags:nutrition:grocery"))).toBeNull(); // nothing until tapped
+  await shop.locator("summary").click();
+  await expect(shop).toContainText("Wild salmon");
+  await shop.locator('button:has-text("Add the week to my grocery list")').click();
+  await expect(shop.locator("[role=status]")).toContainText("Already on hand: Sardines");
+  const list = await page.evaluate(() => JSON.parse(localStorage.getItem("ags:nutrition:grocery")!));
+  expect(list.find((i: { name: string }) => i.name === "Wild salmon")).toMatchObject({ qty: 1000, unit: "g", from: "meal" });
+  expect(list.find((i: { name: string }) => i.name === "Sardines")).toBeUndefined();
+  await shop.locator('button:has-text("Open grocery list")').click();
+  await expect(page.locator("text=Wild salmon").first()).toBeVisible();
+  await page.locator("button:has-text('Back')").first().click();
+  await expect(page.locator("h1")).toContainText("Macros & recipes");
+});

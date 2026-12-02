@@ -8,6 +8,9 @@ import { fromLb, type Unit } from "@/lib/units";
 import { MODE_LABEL, MULTIPLIER, asTargets, budgetFor, loadCalc, parseWeight, saveCalc, type CalcMode } from "@/lib/macroCalc";
 import { DEFAULT_TARGETS, PHASES, loadPhase, loadTargets, sameMacros, saveTargets, type MealPhase, type Targets } from "@/lib/meals";
 import { applyChange, recordChange } from "@/lib/planChanges";
+import { loadGrocery, saveGrocery } from "@/lib/nutrition/grocery";
+import { loadInventory } from "@/lib/nutrition/inventory";
+import { addWeekToGrocery, shopText, weekShopping, type ShopResult } from "@/lib/recipeGrocery";
 import { MEAL_LABEL, ROTATION, ROTATION_NOTE, dayTotals, ingredientText, plansFor, totalsOf, type Recipe, type Totals } from "@/lib/recipes";
 
 const n = (v: number) => Math.round(v).toLocaleString();
@@ -20,7 +23,7 @@ function initialWeight(unit: Unit): string {
 }
 
 /** Macro calculator (body weight × 11 or × 10, split 40 / 35 / 25) and recipes that match the budget. */
-export function MacrosView({ onBack, onMealPlan }: { onBack: () => void; onMealPlan: () => void }) {
+export function MacrosView({ onBack, onMealPlan, onGrocery }: { onBack: () => void; onMealPlan: () => void; onGrocery: () => void }) {
   const [unit] = useState<Unit>(loadUnit);
   const [text, setText] = useState(() => initialWeight(unit));
   const [mode, setMode] = useState<CalcMode>(() => loadCalc()?.mode ?? "conservative");
@@ -143,7 +146,7 @@ export function MacrosView({ onBack, onMealPlan }: { onBack: () => void; onMealP
         )}
       </section>
 
-      {budget && <RecipesFor budget={budget.kcal} target={asTargets(budget)} />}
+      {budget && <RecipesFor budget={budget.kcal} target={asTargets(budget)} onGrocery={onGrocery} />}
     </section>
   );
 }
@@ -152,7 +155,7 @@ function macroLine(t: Totals) {
   return `${n(t.kcal)} kcal · ${n(t.protein)} g protein · ${n(t.carbs)} g carbs · ${n(t.fat)} g fat`;
 }
 
-function RecipesFor({ budget, target }: { budget: number; target: { protein: number; carbs: number; fat: number } }) {
+function RecipesFor({ budget, target, onGrocery }: { budget: number; target: { protein: number; carbs: number; fat: number }; onGrocery: () => void }) {
   const plan = plansFor(budget);
   const day = dayTotals(plan.recipes);
   const exact = plan.factor === 1;
@@ -238,6 +241,8 @@ function RecipesFor({ budget, target }: { budget: number; target: { protein: num
         </table>
         <p className="mt-2 text-xs text-zinc-400">{ROTATION_NOTE}</p>
       </section>
+
+      <WeekShopping key={budget} recipes={plan.recipes} budget={budget} onGrocery={onGrocery} />
     </section>
   );
 }
@@ -272,5 +277,63 @@ function RecipeCard({ recipe }: { recipe: Recipe }) {
         {recipe.why}
       </p>
     </li>
+  );
+}
+
+/** A week's shopping for these recipes, by the rotation, added to the grocery list on a tap. */
+function WeekShopping({ recipes, budget, onGrocery }: { recipes: Recipe[]; budget: number; onGrocery: () => void }) {
+  const lines = weekShopping(recipes);
+  const [result, setResult] = useState<ShopResult | null>(null);
+
+  function add() {
+    const r = addWeekToGrocery(loadGrocery(), lines, loadInventory(), `recipe week ${n(budget)} kcal`);
+    saveGrocery(r.items);
+    setResult(r);
+  }
+
+  return (
+    <section aria-label="Shopping for the week" className="mt-6 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+      <p className="font-semibold">Shopping for the week</p>
+      <p className="mt-1 text-xs text-zinc-400">
+        Seven days of these recipes by the rotation (salmon at Wednesday and Saturday dinners). Food you&apos;ve confirmed on hand in the
+        food coach is taken off; if an amount is unclear, the full amount is added with a note.
+      </p>
+      <details className="mt-2">
+        <summary className="cursor-pointer text-sm font-semibold text-lime-300/90">What it adds ({lines.length} foods)</summary>
+        <ul className="mt-2 grid gap-1 text-sm">
+          {lines.map((l) => (
+            <li key={l.key} className="flex justify-between gap-3">
+              <span className="text-zinc-200">
+                {l.name}
+                {l.note && <span className="text-xs text-zinc-500"> · {l.note}</span>}
+              </span>
+              <span className="shrink-0 tabular-nums text-zinc-300">{shopText(l)}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <button
+        type="button"
+        onClick={add}
+        className="mt-3 h-11 w-full rounded-xl bg-lime-400 text-sm font-semibold text-zinc-950 transition hover:bg-lime-300 active:scale-[0.98]"
+      >
+        🛒 Add the week to my grocery list
+      </button>
+      {result && (
+        <div role="status" className="mt-2 text-sm text-zinc-300">
+          <p>
+            {result.added.length
+              ? `Added ${result.added.length} item${result.added.length === 1 ? "" : "s"} to your grocery list.`
+              : "Nothing added — you have it all on hand."}
+            {result.covered.length > 0 && ` Already on hand: ${result.covered.join(", ")}.`}
+            {result.unclear.length > 0 && ` Added in full (check what you have): ${result.unclear.join(", ")}.`}
+            {" "}Tapping again adds another week.
+          </p>
+          <button type="button" onClick={onGrocery} className="mt-1 font-semibold text-lime-300/90 hover:text-lime-200">
+            Open grocery list →
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
