@@ -94,3 +94,13 @@ test("weekly wins: sauna and red light minutes are a default pick, taking the fo
   assert.equal(keys[keys.length - 1], "recovery");
   assert.ok(defaultWins(winCandidates(m, "lb")).includes("recovery"));
 });
+
+test("weekly wins: the sauna & red light item can carry an all-time line", () => {
+  const m = { ...computeWeek(base, W), recovery: { sauna: { sessions: 2, minutes: 25 }, redlight: { sessions: 1, minutes: 12 } } };
+  const rec = (extra?: { recoveryAllTimeMinutes?: number }) => winCandidates(m, "lb", extra).find((x) => x.key === "recovery");
+  assert.equal(rec({ recoveryAllTimeMinutes: 240 })?.sub2, "All time 240 min");
+  assert.equal(rec({ recoveryAllTimeMinutes: 1500 })?.sub2, "All time 1,500 min");
+  assert.equal(rec()?.sub2, undefined); // not given: no line
+  assert.equal(rec({ recoveryAllTimeMinutes: 10 })?.sub2, undefined); // less than this week's own minutes: inconsistent, left out
+  assert.equal(rec({ recoveryAllTimeMinutes: 240 })?.sub, "Sauna 25 · Red light 12"); // the first line is unchanged
+});

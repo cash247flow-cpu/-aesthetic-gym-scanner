@@ -114,3 +114,11 @@ test("all-time totals stay exact when old workouts leave the detailed log", () =
   store.set("ags:recovery:archived", "not json");
   assert.equal(r.recoveryAllTime().sauna.sessions, 120);
 });
+
+test("all-time totals can stop at a date (an older week's card doesn't count later sessions)", () => {
+  r.saveRecoverySession("2026-11-10|Pull", "sauna", { date: "2026-11-10", minutes: 15 });
+  r.saveRecoverySession("2026-11-16|Push", "sauna", { date: "2026-11-16", minutes: 20 });
+  r.saveRecoverySession("2026-11-25|Legs", "redlight", { date: "2026-11-25", minutes: 12 });
+  assert.deepEqual(r.recoveryAllTime("2026-11-21"), { sauna: { sessions: 2, minutes: 35 }, redlight: { sessions: 0, minutes: 0 } });
+  assert.deepEqual(r.recoveryAllTime(), { sauna: { sessions: 2, minutes: 35 }, redlight: { sessions: 1, minutes: 12 } });
+});

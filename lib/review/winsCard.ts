@@ -4,12 +4,14 @@
 import type { WeekMetrics } from "@/lib/review/metrics";
 
 export type WinKey = "workouts" | "prs" | "habits" | "cardio" | "volume" | "recovery" | "weight" | "waist" | "bodyfat";
-export type WinMetric = { key: WinKey; value: string; label: string; sub?: string; body?: boolean };
+/** sub2: an optional second small line (e.g. all-time sauna & red light minutes). */
+export type WinMetric = { key: WinKey; value: string; label: string; sub?: string; sub2?: string; body?: boolean };
 
 const pct = (r: number) => `${Math.round(r * 100)}%`;
 const n = (x: number) => x.toLocaleString("en-US");
 
-export function winCandidates(m: WeekMetrics, unit: "lb" | "kg"): WinMetric[] {
+/** extra.recoveryAllTimeMinutes: all-time sauna + red light minutes up to the end of this week. */
+export function winCandidates(m: WeekMetrics, unit: "lb" | "kg", extra: { recoveryAllTimeMinutes?: number } = {}): WinMetric[] {
   const out: WinMetric[] = [];
   const w = m.workouts;
   if (w.rate != null && w.scheduled) out.push({ key: "workouts", value: `${w.completed}/${w.scheduled}`, label: "Workouts completed", sub: pct(w.rate) + " of plan" });
@@ -31,7 +33,14 @@ export function winCandidates(m: WeekMetrics, unit: "lb" | "kg"): WinMetric[] {
   const recMinutes = rec ? rec.sauna.minutes + rec.redlight.minutes : 0;
   if (rec && recMinutes > 0) {
     const parts = [rec.sauna.minutes ? `Sauna ${n(rec.sauna.minutes)}` : "", rec.redlight.minutes ? `Red light ${n(rec.redlight.minutes)}` : ""].filter(Boolean);
-    out.push({ key: "recovery", value: n(recMinutes), label: "Sauna & red light minutes", sub: parts.join(" · ") });
+    const all = extra.recoveryAllTimeMinutes;
+    out.push({
+      key: "recovery",
+      value: n(recMinutes),
+      label: "Sauna & red light minutes",
+      sub: parts.join(" · "),
+      ...(all && all >= recMinutes ? { sub2: `All time ${n(all)} min` } : {}),
+    });
   }
   if (m.body.avgChangeLb != null) {
     const c = unit === "kg" ? Math.round((m.body.avgChangeLb / 2.20462) * 10) / 10 : m.body.avgChangeLb;

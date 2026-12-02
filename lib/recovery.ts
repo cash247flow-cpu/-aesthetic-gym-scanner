@@ -133,9 +133,13 @@ function loadArchive(): RecoveryTotals {
   return out;
 }
 
-/** Every session ever logged: the archived totals plus everything still in the detailed log. */
-export function recoveryAllTime(): RecoveryTotals {
-  return addLogs(loadArchive(), Object.values(loadAll()));
+/**
+ * Every session ever logged: the archived totals plus everything still in the detailed log.
+ * With `until`, only log entries up to that date count (for an older week's card); archived
+ * sessions are the oldest workouts, so they always count.
+ */
+export function recoveryAllTime(until?: string): RecoveryTotals {
+  return addLogs(loadArchive(), Object.values(loadAll()), undefined, until);
 }
 
 /** This workout's recovery log (sessions done so far). */

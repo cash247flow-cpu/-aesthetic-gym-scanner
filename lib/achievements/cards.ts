@@ -187,6 +187,11 @@ export async function renderWeeklyWins(
       ctx.fillStyle = m.dim;
       setFont(ctx, ss, 500);
       ctx.fillText(t.sub, cx, vy + 16 * k + ls * 2.1 + ss * 1.6);
+      if (t.sub2) {
+        const s2 = fit(ctx, t.sub2, tileW - 36, 20 * k + 3, 10, 500, 0, r);
+        setFont(ctx, s2, 500);
+        ctx.fillText(t.sub2, cx, vy + 16 * k + ls * 2.1 + ss * 1.6 + s2 * 1.35);
+      }
     }
   });
   return { canvas, report: r };

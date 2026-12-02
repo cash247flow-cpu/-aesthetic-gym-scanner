@@ -737,6 +737,8 @@ test("weekly wins card: sauna and red light minutes can be shown on the card", a
       JSON.stringify({
         "2026-11-16|Push": { sauna: { date: "2026-11-16", minutes: 15 }, redlight: { date: "2026-11-16", minutes: 12 } },
         "2026-11-17|Legs": { sauna: { date: "2026-11-17", minutes: 10 } },
+        "2026-11-10|Pull": { sauna: { date: "2026-11-10", minutes: 15 } }, // an earlier week: counts toward all time
+        "2026-11-25|Pull": { redlight: { date: "2026-11-25", minutes: 12 } }, // after this week: not on this week's card
       }),
     );
   });
@@ -747,7 +749,7 @@ test("weekly wins card: sauna and red light minutes can be shown on the card", a
   await page.waitForSelector('img[alt="Weekly Wins preview"]');
   const item = page.locator('label:has-text("Sauna & red light minutes: 37")');
   await expect(item).toBeVisible();
-  await expect(item).toContainText("Sauna 25 · Red light 12");
+  await expect(item).toContainText("Sauna 25 · Red light 12 · All time 52 min");
   await expect(item.locator("input")).toBeChecked(); // always a default pick when logged
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator('button:has-text("Save image")').click()]);
   expect(dl.suggestedFilename()).toMatch(/\.png$/);

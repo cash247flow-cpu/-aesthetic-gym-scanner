@@ -11,13 +11,18 @@ import { lastCompleted, periodFor, periodLabel, type Period } from "@/lib/review
 import { liveReview, loadReviews, loadStartDay } from "@/lib/review/store";
 import { todayStr } from "@/lib/habits";
 import { defaultWins, winCandidates, type WinKey } from "@/lib/review/winsCard";
+import { recoveryAllTime } from "@/lib/recovery";
 
 const MAX = 4;
 
 /** Format A — the Weekly Wins card, built from one week's recorded numbers. */
 export function WeeklyWinsShare({ metrics, onClose }: { metrics: WeekMetrics; onClose: () => void }) {
   const unit = loadUnit();
-  const candidates = useMemo(() => winCandidates(metrics, unit), [metrics, unit]);
+  // All-time sauna & red light minutes up to the end of the week being shared (lib/recovery.ts).
+  const candidates = useMemo(() => {
+    const t = recoveryAllTime(metrics.period.end);
+    return winCandidates(metrics, unit, { recoveryAllTimeMinutes: t.sauna.minutes + t.redlight.minutes });
+  }, [metrics, unit]);
   const [chosen, setChosen] = useState<WinKey[]>(() => defaultWins(candidates));
   const [prefs, setPrefs] = useState<SharePrefs | null>(null);
   const [showPeriod, setShowPeriod] = useState(true);
@@ -72,7 +77,7 @@ export function WeeklyWinsShare({ metrics, onClose }: { metrics: WeekMetrics; on
               disabled={!chosen.includes(c.key) && chosen.length >= MAX}
               onChange={(v) => toggle(c.key, v)}
               label={`${c.label}: ${c.value}`}
-              hint={c.body ? "Body measurement — private unless you tick it" : c.sub}
+              hint={c.body ? "Body measurement — private unless you tick it" : [c.sub, c.sub2].filter(Boolean).join(" · ") || undefined}
             />
           ))}
         </div>
