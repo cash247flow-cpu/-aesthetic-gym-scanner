@@ -4,11 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { beep, formatClock, unlockAudio, useWakeLock } from "@/components/RestTimer";
 import {
   RECOVERY,
-  SAUNA_MAX,
-  SAUNA_MIN,
-  clampSauna,
+  LENGTH,
   clearRecoverySession,
   minutesFor,
+  withMinutes,
   kindsOf,
   loadRecoveryLog,
   saveRecoverySession,
@@ -86,7 +85,7 @@ export function RecoveryCard({
             kind={k}
             done={log[k]?.minutes ?? null}
             minutes={minutesFor(k, plan)}
-            onMinutes={k === "sauna" ? (m) => onChange({ ...plan, saunaMinutes: clampSauna(m) }) : undefined}
+            onMinutes={(m) => onChange(withMinutes(plan, k, m))}
             onDone={(minutes) => {
               saveRecoverySession(owner, k, { date: today(), minutes });
               const next = loadRecoveryLog(owner);
@@ -114,9 +113,9 @@ function RecoveryTimer({
 }: {
   kind: RecoveryKind;
   done: number | null;
-  /** This session's length (sauna: the chosen 5–25 minutes). */
+  /** This session's length (the chosen minutes, within LENGTH). */
   minutes: number;
-  /** Set when the length can be changed (sauna only). */
+  /** Changes the length (before the timer starts). */
   onMinutes?: (minutes: number) => void;
   onDone: (minutes: number) => void;
   onUndo: () => void;
@@ -194,7 +193,7 @@ function RecoveryTimer({
           <button
             type="button"
             aria-label={`${label}: 1 minute less`}
-            disabled={minutes <= SAUNA_MIN}
+            disabled={minutes <= LENGTH[kind].min}
             onClick={() => onMinutes(minutes - 1)}
             className="grid h-9 w-9 place-items-center rounded-full bg-zinc-800 text-lg font-bold text-zinc-100 disabled:opacity-30"
           >
@@ -204,14 +203,14 @@ function RecoveryTimer({
           <button
             type="button"
             aria-label={`${label}: 1 minute more`}
-            disabled={minutes >= SAUNA_MAX}
+            disabled={minutes >= LENGTH[kind].max}
             onClick={() => onMinutes(minutes + 1)}
             className="grid h-9 w-9 place-items-center rounded-full bg-zinc-800 text-lg font-bold text-zinc-100 disabled:opacity-30"
           >
             +
           </button>
           <span className="text-xs text-zinc-500">
-            {SAUNA_MIN}–{SAUNA_MAX} min
+            {LENGTH[kind].min}–{LENGTH[kind].max} min
           </span>
         </div>
       )}

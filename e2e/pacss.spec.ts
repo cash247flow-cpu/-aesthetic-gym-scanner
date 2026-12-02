@@ -808,3 +808,24 @@ test("recovery: the sauna length can be set from 5 to 25 minutes and is remember
   await next.getByRole("button", { name: "Start sauna" }).click();
   await expect(next.locator('[aria-label="Sauna length"]')).toHaveCount(0);
 });
+
+test("recovery: the red light length can be set from 5 to 20 minutes, separately from the sauna", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await openApp(page);
+  await page.locator('button[aria-label^="Push:"]').dispatchEvent("click");
+  await page.waitForSelector("text=Back to home");
+  await page.getByRole("button", { name: "+ Add recovery (sauna / red light)" }).click();
+  await page.getByRole("button", { name: "Both" }).click();
+  const card = page.locator("[aria-roledescription=slide]").last();
+  const red = card.locator('[aria-label="Red light timer"]');
+  await expect(red).toContainText("12:00");
+  const more = red.getByRole("button", { name: "Red light: 1 minute more" });
+  for (let i = 0; i < 10; i++) if (await more.isEnabled()) await more.click();
+  await expect(red).toContainText("20:00");
+  await expect(more).toBeDisabled(); // 20 is the most
+  await expect(red).toContainText("5–20 min");
+  await expect(card.locator('[aria-label="Sauna timer"]')).toContainText("15:00"); // the sauna is unchanged
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("ags:recovery")))!)).toEqual({ sauna: true, redlight: true, redlightMinutes: 20 });
+  await red.screenshot({ path: test.info().outputPath("redlight-length.png") });
+});

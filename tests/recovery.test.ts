@@ -82,3 +82,16 @@ test("the sauna length is adjustable from 5 to 25 minutes (default 15) and remem
   assert.equal(r.minutesFor("sauna", r.loadRecoveryPlan()), 15);
   assert.equal(r.clampSauna(17.6), 18);
 });
+
+test("the red light length is adjustable from 5 to 20 minutes (default 12), separately from the sauna", () => {
+  assert.equal(r.minutesFor("redlight", null), 12);
+  const plan = r.withMinutes({ sauna: true, redlight: true, saunaMinutes: 22 }, "redlight", 18);
+  assert.deepEqual(plan, { sauna: true, redlight: true, saunaMinutes: 22, redlightMinutes: 18 });
+  r.saveRecoveryPlan(plan);
+  assert.equal(r.minutesFor("redlight", r.loadRecoveryPlan()), 18);
+  assert.equal(r.minutesFor("sauna", r.loadRecoveryPlan()), 22);
+  assert.equal(r.withMinutes(plan, "redlight", 30).redlightMinutes, 20); // capped at 20
+  assert.equal(r.withMinutes(plan, "redlight", 2).redlightMinutes, 5);
+  store.set("ags:recovery", JSON.stringify({ sauna: false, redlight: true, redlightMinutes: 99 }));
+  assert.equal(r.minutesFor("redlight", r.loadRecoveryPlan()), 20);
+});
