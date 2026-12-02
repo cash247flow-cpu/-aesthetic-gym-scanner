@@ -10,7 +10,7 @@
 
 import type { MealPhase, Macros, Targets } from "@/lib/meals";
 
-export type ChangeOrigin = "you" | "weekly-review";
+export type ChangeOrigin = "you" | "weekly-review" | "macro-calculator";
 export type PlanChange = {
   id: string;
   at: number; // ms epoch
@@ -28,6 +28,7 @@ const MAX = 50;
 export const ORIGIN_LABEL: Record<ChangeOrigin, string> = {
   you: "changed by you",
   "weekly-review": "changed by you after a weekly-review suggestion",
+  "macro-calculator": "set by you from the macro calculator",
 };
 
 const same = (a: Macros, b: Macros) => a.carbs === b.carbs && a.protein === b.protein && a.fat === b.fat;

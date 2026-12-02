@@ -195,6 +195,7 @@ export function MoreHub({
   onActivity,
   onData,
   onTerms,
+  onMacros,
 }: {
   scanMode: boolean;
   onScanMode: (on: boolean) => void;
@@ -206,6 +207,7 @@ export function MoreHub({
   onActivity: () => void;
   onData: () => void;
   onTerms: () => void;
+  onMacros: () => void;
 }) {
   const [overload, setOverload] = useState(true);
   const [superset, setSuperset] = useState(false);
@@ -257,6 +259,7 @@ export function MoreHub({
         <HubRow icon="✅" label="Daily habits" sub={HABITS.map((h) => h.title).join(" · ")} onClick={onHabits} />
         <HubRow icon="💊" label="Supplements" sub="Daily checklist and label check" onClick={onSupps} />
         <HubRow icon="🗓️" label="Your week" sub="Which session on which day, and ab days" onClick={onWeek} />
+        <HubRow icon="🥗" label="Macros & recipes" sub="Calorie budget from body weight, and recipes to match" onClick={onMacros} />
         <HubRow icon="📖" label="Training terms" sub="The words your plan uses, in plain English" onClick={onTerms} />
         <HubRow icon="😴" label="Sleep times" sub="Wake time and tonight's Sleep Lock timeline" onClick={onSleep} />
         <HubRow icon="🏃" label="Cardio Day" sub="Treadmill or StairMaster, no photo needed" onClick={onCardio} />

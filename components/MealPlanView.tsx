@@ -36,7 +36,7 @@ const KIND_STYLE: Record<FoodKind, { tag: string; className: string }> = {
 
 const shortDate = (d: string) => new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
-export function MealPlanView({ onBack, fromReview = false }: { onBack: () => void; fromReview?: boolean }) {
+export function MealPlanView({ onBack, fromReview = false, onMacros }: { onBack: () => void; fromReview?: boolean; onMacros?: () => void }) {
   const [phase, setPhase] = useState<MealPhase>(loadPhase);
   const [eaten, setEaten] = useState(loadEaten);
   const [cron, setCron] = useState<DayTotals[]>(loadCronometer);
@@ -141,6 +141,11 @@ export function MealPlanView({ onBack, fromReview = false }: { onBack: () => voi
         isDefault={sameMacros(macros, DEFAULT_TARGETS[phase])}
         onChange={changeTargets}
       />
+      {onMacros && (
+        <button type="button" onClick={onMacros} className="mt-1 block px-1 text-xs font-semibold text-lime-300/90 hover:text-lime-200">
+          🥗 Macro calculator &amp; recipes →
+        </button>
+      )}
       {last && (
         <div aria-label="Last target change" className="mt-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-400">
           <p>

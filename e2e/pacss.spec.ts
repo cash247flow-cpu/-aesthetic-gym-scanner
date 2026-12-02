@@ -840,3 +840,61 @@ test("recovery: the red light length can be set from 5 to 20 minutes, separately
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem("ags:recovery")))!)).toEqual({ sauna: true, redlight: true, redlightMinutes: 20 });
   await red.screenshot({ path: test.info().outputPath("redlight-length.png") });
 });
+
+test("macros & recipes: budget from body weight, recipes to match, and Use as my targets is logged and undoable", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await openApp(page);
+  await page.locator("nav[aria-label=Main] >> text=Meals").dispatchEvent("click");
+  await page.locator('button:has-text("Macro calculator & recipes")').click();
+  await expect(page.locator("h1")).toContainText("Macros & recipes");
+  expect(await page.evaluate(() => localStorage.getItem("ags:macros:calc"))).toBeNull(); // nothing saved by opening
+
+  await page.getByLabel("Body weight in lb").fill("180");
+  const split = page.locator('[aria-label="Macro split"]');
+  await expect(page.locator('[aria-label="Daily calories"]')).toContainText("1,980");
+  await expect(split).toContainText("198 g");
+  await expect(split).toContainText("173 g");
+  await expect(split).toContainText("55 g");
+
+  await page.locator('[aria-label="Calorie budget"] >> text=Aggressive').click();
+  await page.getByLabel("Body weight in lb").fill("165");
+  await expect(split).toContainText("165 g");
+  await expect(split).toContainText("144 g");
+  await expect(split).toContainText("46 g");
+  await expect(page.getByRole("heading", { name: "Recipes for 1,650 kcal" })).toBeVisible();
+  await expect(page.locator('[aria-label="Recipes"]')).toContainText("Written for 1,650 kcal");
+  await expect(page.locator('[aria-label="Breakfast"]')).toContainText("7 egg whites");
+  await expect(page.locator('[aria-label="Lunch"]')).toContainText("Carb-heavy");
+  await expect(page.locator('[aria-label="Weekly rotation"]')).toContainText("Salmon + lentils");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ags:macros:calc")!))).toEqual({ weightLb: 165, mode: "aggressive" });
+  expect(await page.evaluate(() => localStorage.getItem("ags:meals:targets"))).toBeNull(); // not until tapped
+  await shot(page, "macros");
+
+  await page.getByLabel("Body weight in lb").fill("190");
+  await expect(page.locator('[aria-label="Recipes"]')).toContainText("Scaled from the 1,815 kcal plan");
+
+  await page.getByLabel("Body weight in lb").fill("165");
+  await page.locator('button:has-text("Use as my Current targets")').click();
+  await expect(page.locator("[role=status]")).toContainText("Saved as your Current targets");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ags:meals:targets")!).current)).toEqual({ protein: 165, carbs: 144, fat: 46 });
+
+  await page.locator('button:has-text("Open Meal plan")').click();
+  const last = page.locator('[aria-label="Last target change"]');
+  await expect(last).toContainText("set by you from the macro calculator");
+  await last.locator('button:has-text("Undo")').click();
+  await expect(page.locator("[role=status]")).toContainText("previous targets are back");
+  expect(await page.evaluate(() => localStorage.getItem("ags:meals:targets"))).toBeNull();
+});
+
+test("macros & recipes is in More, and opens with the latest body-tracker weight", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("ags:body:entries", JSON.stringify([{ id: "a", date: "2026-11-01", weightLb: 172, source: "manual" }]));
+  });
+  await openApp(page);
+  await go(page, "More", "Macros & recipes");
+  await expect(page.getByLabel("Body weight in lb")).toHaveValue("172");
+  await expect(page.locator('[aria-label="Daily calories"]')).toContainText("1,892"); // 172 × 11
+});

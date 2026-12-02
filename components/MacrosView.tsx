@@ -1,0 +1,276 @@
+"use client";
+
+import { useState } from "react";
+import { AccentLast, TITLE } from "@/components/ui";
+import { loadUnit } from "@/components/SetLogger";
+import { loadEntries, trendEntries } from "@/lib/bodyLog";
+import { fromLb, type Unit } from "@/lib/units";
+import { MODE_LABEL, MULTIPLIER, asTargets, budgetFor, loadCalc, parseWeight, saveCalc, type CalcMode } from "@/lib/macroCalc";
+import { DEFAULT_TARGETS, PHASES, loadPhase, loadTargets, sameMacros, saveTargets, type MealPhase, type Targets } from "@/lib/meals";
+import { applyChange, recordChange } from "@/lib/planChanges";
+import { MEAL_LABEL, ROTATION, ROTATION_NOTE, dayTotals, ingredientText, plansFor, totalsOf, type Recipe, type Totals } from "@/lib/recipes";
+
+const n = (v: number) => Math.round(v).toLocaleString();
+const MACRO_TONE = { protein: "text-rose-200", carbs: "text-amber-200", fat: "text-lime-200" } as const;
+
+/** The weight the screen opens with: the last one used here, else the latest body-tracker entry. */
+function initialWeight(unit: Unit): string {
+  const lb = loadCalc()?.weightLb ?? trendEntries(loadEntries()).slice(-1)[0]?.weightLb;
+  return lb ? String(Math.round(fromLb(lb, unit) * 10) / 10) : "";
+}
+
+/** Macro calculator (body weight × 11 or × 10, split 40 / 35 / 25) and recipes that match the budget. */
+export function MacrosView({ onBack, onMealPlan }: { onBack: () => void; onMealPlan: () => void }) {
+  const [unit] = useState<Unit>(loadUnit);
+  const [text, setText] = useState(() => initialWeight(unit));
+  const [mode, setMode] = useState<CalcMode>(() => loadCalc()?.mode ?? "conservative");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [phase] = useState<MealPhase>(loadPhase);
+  const weightLb = parseWeight(text, unit);
+  const budget = weightLb ? budgetFor(weightLb, mode) : null;
+  const shownWeight = text.trim().replace(",", ".");
+
+  function update(nextText: string, nextMode: CalcMode) {
+    setText(nextText);
+    setMode(nextMode);
+    setMsg(null);
+    const lb = parseWeight(nextText, unit);
+    if (lb) saveCalc({ weightLb: lb, mode: nextMode });
+  }
+
+  // The same path as typing targets in the Meal plan: saved only on this tap, recorded, undoable there.
+  function useAsTargets() {
+    if (!budget) return;
+    const targets = loadTargets();
+    const { targets: all, change } = applyChange(targets, phase, asTargets(budget), "macro-calculator");
+    if (!change) return setMsg(`These are already your ${PHASES[phase].label} targets.`);
+    const isDefault = (Object.keys(all) as MealPhase[]).every((p) => sameMacros(all[p], DEFAULT_TARGETS[p]));
+    saveTargets(isDefault ? null : (all as Targets));
+    recordChange(change);
+    setMsg(`Saved as your ${PHASES[phase].label} targets. You can undo this in the Meal plan.`);
+  }
+
+  return (
+    <section className="mt-2">
+      <button type="button" onClick={onBack} className="text-sm text-zinc-400">
+        ← Back
+      </button>
+      <h1 className={`${TITLE} mt-2`}>
+        <AccentLast text="Macros & recipes" />
+      </h1>
+      <p className="mt-1 text-sm text-zinc-400">Your daily calorie budget from body weight, split into protein, carbs and fat, with recipes to match.</p>
+
+      <section aria-label="Macro calculator" className="mt-5 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+        <p className="font-semibold">Calculate your calorie budget</p>
+        <label className="mt-3 block">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Body weight ({unit})</span>
+          <input
+            inputMode="decimal"
+            aria-label={`Body weight in ${unit}`}
+            value={text}
+            placeholder={unit === "kg" ? "e.g. 75" : "e.g. 165"}
+            onChange={(e) => update(e.target.value.replace(/[^\d.,]/g, "").slice(0, 6), mode)}
+            className="mt-1 h-11 w-full rounded-lg bg-zinc-800 px-3 text-base tabular-nums text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
+          />
+        </label>
+        {text.trim() !== "" && !weightLb && <p className="mt-1 text-xs text-amber-300">Check the number — that doesn&apos;t look like a body weight in {unit}.</p>}
+
+        <div role="group" aria-label="Calorie budget" className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-zinc-800 p-1">
+          {(["conservative", "aggressive"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => update(text, m)}
+              className={`h-10 rounded-lg text-sm font-semibold transition ${mode === m ? "bg-zinc-100 text-zinc-900" : "text-zinc-400 hover:text-zinc-100"}`}
+            >
+              {MODE_LABEL[m]} · ×{MULTIPLIER[m]}
+            </button>
+          ))}
+        </div>
+
+        {budget ? (
+          <>
+            <p aria-label="Daily calories" className="mt-4 text-3xl font-bold tabular-nums">
+              {n(budget.kcal)} <span className="text-base font-semibold text-zinc-400">kcal a day</span>
+            </p>
+            <p className="text-xs text-zinc-500">
+              {unit === "kg" ? `${shownWeight} kg = ${Math.round(budget.weightLb * 10) / 10} lb; ` : ""}
+              {Math.round(budget.weightLb * 10) / 10} × {MULTIPLIER[mode]}
+            </p>
+            <table aria-label="Macro split" className="mt-3 w-full text-sm">
+              <thead>
+                <tr className="text-[10px] uppercase tracking-wider text-zinc-500">
+                  <th className="py-1 text-left font-semibold">Macro</th>
+                  <th className="py-1 text-right font-semibold">%</th>
+                  <th className="py-1 text-right font-semibold">kcal</th>
+                  <th className="py-1 text-right font-semibold">Grams/day</th>
+                </tr>
+              </thead>
+              <tbody>
+                {budget.buckets.map((b) => (
+                  <tr key={b.key} className="border-t border-zinc-800">
+                    <td className={`py-1.5 font-semibold ${MACRO_TONE[b.key]}`}>{b.label}</td>
+                    <td className="py-1.5 text-right tabular-nums text-zinc-400">{b.pct}%</td>
+                    <td className="py-1.5 text-right tabular-nums">{n(b.kcal)}</td>
+                    <td className="py-1.5 text-right font-semibold tabular-nums">{b.grams} g</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <button
+              type="button"
+              onClick={useAsTargets}
+              className="mt-3 h-11 w-full rounded-xl bg-lime-400 text-sm font-semibold text-zinc-950 transition hover:bg-lime-300 active:scale-[0.98]"
+            >
+              Use as my {PHASES[phase].label} targets
+            </button>
+            {msg && (
+              <p role="status" className="mt-2 text-sm text-zinc-300">
+                {msg}{" "}
+                <button type="button" onClick={onMealPlan} className="font-semibold text-lime-300/90 hover:text-lime-200">
+                  Open Meal plan →
+                </button>
+              </p>
+            )}
+            <p className="mt-2 text-xs text-zinc-500">
+              Nothing changes until you tap the button. Meal plan carbs are net carbs (total minus fiber), as Cronometer tracks
+              them. This is a rule of thumb from body weight, not medical advice.
+            </p>
+          </>
+        ) : (
+          <p className="mt-3 text-sm text-zinc-400">Enter your weight to see your budget and the recipes to match.</p>
+        )}
+      </section>
+
+      {budget && <RecipesFor budget={budget.kcal} target={asTargets(budget)} />}
+    </section>
+  );
+}
+
+function macroLine(t: Totals) {
+  return `${n(t.kcal)} kcal · ${n(t.protein)} g protein · ${n(t.carbs)} g carbs · ${n(t.fat)} g fat`;
+}
+
+function RecipesFor({ budget, target }: { budget: number; target: { protein: number; carbs: number; fat: number } }) {
+  const plan = plansFor(budget);
+  const day = dayTotals(plan.recipes);
+  const exact = plan.factor === 1;
+  const rows: { label: string; goal: number; actual: number; unit: string }[] = [
+    { label: "Calories", goal: budget, actual: day.kcal, unit: "" },
+    { label: "Protein", goal: target.protein, actual: day.protein, unit: " g" },
+    { label: "Carbs", goal: target.carbs, actual: day.carbs, unit: " g" },
+    { label: "Fat", goal: target.fat, actual: day.fat, unit: " g" },
+  ];
+
+  return (
+    <section aria-label="Recipes" className="mt-6">
+      <h2 className="text-xl font-bold">Recipes for {n(budget)} kcal</h2>
+      <p className="mt-1 text-sm text-zinc-400">
+        {exact
+          ? `Written for ${n(plan.base.kcal)} kcal — ${plan.base.label.toLowerCase()}.`
+          : `Scaled from the ${n(plan.base.kcal)} kcal plan (${plan.base.label.toLowerCase()}) by ×${plan.factor.toFixed(2)}. Amounts are rounded so you can measure them, and the numbers follow the rounded amounts.`}{" "}
+        Protein front-loaded, carb-heavy lunch.
+      </p>
+
+      <table aria-label="Day totals" className="mt-3 w-full rounded-xl text-sm">
+        <thead>
+          <tr className="text-[10px] uppercase tracking-wider text-zinc-500">
+            <th className="py-1 text-left font-semibold">Day</th>
+            <th className="py-1 text-right font-semibold">Budget</th>
+            <th className="py-1 text-right font-semibold">Recipes</th>
+            <th className="py-1 text-right font-semibold">Diff</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const diff = Math.round(r.actual) - r.goal;
+            return (
+              <tr key={r.label} className="border-t border-zinc-800">
+                <td className="py-1.5 font-semibold">{r.label}</td>
+                <td className="py-1.5 text-right tabular-nums text-zinc-400">
+                  {n(r.goal)}
+                  {r.unit}
+                </td>
+                <td className="py-1.5 text-right tabular-nums">
+                  {n(r.actual)}
+                  {r.unit}
+                </td>
+                <td className="py-1.5 text-right tabular-nums text-zinc-400">
+                  {diff > 0 ? "+" : ""}
+                  {n(diff)}
+                  {r.unit}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-1 text-[11px] text-zinc-500">Recipe numbers are added up from the calories and macros listed for each ingredient.</p>
+
+      <ol className="mt-4 grid grid-cols-1 gap-3">
+        {plan.recipes.map((r) => (
+          <RecipeCard key={r.meal} recipe={r} />
+        ))}
+      </ol>
+
+      <section aria-label="Weekly rotation" className="mt-6">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Weekly rotation · proteins</h2>
+        <table className="mt-2 w-full text-xs">
+          <thead>
+            <tr className="text-[10px] uppercase tracking-wider text-zinc-500">
+              <th className="py-1 text-left font-semibold">Day</th>
+              <th className="py-1 text-left font-semibold">Breakfast</th>
+              <th className="py-1 text-left font-semibold">Lunch</th>
+              <th className="py-1 text-left font-semibold">Dinner</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ROTATION.map((d) => (
+              <tr key={d.day} className="border-t border-zinc-800 align-top">
+                <td className="py-1.5 pr-2 font-semibold">{d.day}</td>
+                <td className="py-1.5 pr-2 text-zinc-300">{d.breakfast}</td>
+                <td className="py-1.5 pr-2 text-zinc-300">{d.lunch}</td>
+                <td className={`py-1.5 ${d.dinner.startsWith("Salmon") ? "font-semibold text-orange-200" : "text-zinc-300"}`}>{d.dinner}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-zinc-400">{ROTATION_NOTE}</p>
+      </section>
+    </section>
+  );
+}
+
+function RecipeCard({ recipe }: { recipe: Recipe }) {
+  const t = totalsOf(recipe.ingredients);
+  return (
+    <li aria-label={MEAL_LABEL[recipe.meal]} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+        {MEAL_LABEL[recipe.meal]} · {recipe.style}
+      </p>
+      <p className="mt-0.5 font-semibold">{recipe.title}</p>
+      <p className="mt-1 text-xs font-semibold text-lime-200/90">{macroLine(t)}</p>
+      <ul className="mt-3 grid gap-1 text-sm">
+        {recipe.ingredients.map((i, k) => (
+          <li key={k} className="flex justify-between gap-3">
+            <span className="text-zinc-200">{ingredientText(i)}</span>
+            <span className="shrink-0 tabular-nums text-xs text-zinc-500">{n(i.kcal)} kcal</span>
+          </li>
+        ))}
+      </ul>
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm font-semibold text-lime-300/90">How to cook it</summary>
+        <ol className="mt-2 grid list-decimal gap-1 pl-5 text-sm text-zinc-300">
+          {recipe.steps.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ol>
+      </details>
+      <p className="mt-2 text-xs text-zinc-400">
+        <span className="font-semibold text-zinc-300">Why it works · </span>
+        {recipe.why}
+      </p>
+    </li>
+  );
+}

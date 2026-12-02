@@ -9,6 +9,7 @@ import { BodyTracker } from "@/components/BodyTracker";
 import { TodayCard } from "@/components/TodayCard";
 import { HabitsView } from "@/components/HabitsView";
 import { MealPlanView } from "@/components/MealPlanView";
+import { MacrosView } from "@/components/MacrosView";
 import { MEALS, loadEaten, loadPhase } from "@/lib/meals";
 import { SupplementsView } from "@/components/SupplementsView";
 import { loadCleared, loadTaken, takenCount } from "@/lib/supplements";
@@ -55,6 +56,7 @@ type View =
   | { state: "activity" }
   | { state: "muscles" }
   | { state: "terms" }
+  | { state: "macros" }
   | { state: "data" }
   | { state: "coach"; tab: CoachTab; shopping?: boolean }
   | { state: "wins"; back: View }
@@ -128,7 +130,7 @@ export default function Home() {
     window.scrollTo({ top: 0 });
   }
 
-  function go(state: "cardio" | "body" | "week" | "habits" | "meals" | "supps" | "sleep" | "review" | "photos" | "activity" | "data" | "muscles" | "terms", from?: View) {
+  function go(state: "cardio" | "body" | "week" | "habits" | "meals" | "supps" | "sleep" | "review" | "photos" | "activity" | "data" | "muscles" | "terms" | "macros", from?: View) {
     const hub = from ?? (view.state === "progress" || view.state === "more" ? view : ({ state: "upload" } as View));
     setReturnTo((stack) => [...stack.slice(-5), hub]);
     if (state === "sleep") setSleep(loadSleep());
@@ -281,7 +283,7 @@ export default function Home() {
   const tab: Tab | null =
     view.state === "upload"
       ? "home"
-      : view.state === "meals"
+      : view.state === "meals" || view.state === "macros"
         ? "meals"
         : ["progress", "wins", "body", "review", "photos", "muscles"].includes(view.state)
           ? "progress"
@@ -446,6 +448,7 @@ export default function Home() {
           onActivity={() => go("activity")}
           onData={() => go("data")}
           onTerms={() => go("terms")}
+          onMacros={() => go("macros")}
         />
       )}
 
@@ -463,7 +466,15 @@ export default function Home() {
 
       {view.state === "sleep" && sleep && <SleepHelper settings={sleep} onChange={setSleep} onBack={back} />}
 
-      {view.state === "meals" && <MealPlanView onBack={back} fromReview={returnTo[returnTo.length - 1]?.state === "review"} />}
+      {view.state === "meals" && (
+        <MealPlanView
+          onBack={back}
+          fromReview={returnTo[returnTo.length - 1]?.state === "review"}
+          onMacros={() => go("macros", { state: "meals" })}
+        />
+      )}
+
+      {view.state === "macros" && <MacrosView onBack={back} onMealPlan={() => go("meals", { state: "macros" })} />}
 
       {view.state === "supps" && <SupplementsView onBack={back} />}
 
