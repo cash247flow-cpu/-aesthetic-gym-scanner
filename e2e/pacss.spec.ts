@@ -779,3 +779,32 @@ test("progress tab: this week's sauna and red light totals, hidden until a sessi
   );
   await page.locator('[aria-label="Sauna and red light this week"]').screenshot({ path: test.info().outputPath("progress-recovery.png") });
 });
+
+test("recovery: the sauna length can be set from 5 to 25 minutes and is remembered", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await openApp(page);
+  await page.locator('button[aria-label^="Push:"]').dispatchEvent("click");
+  await page.waitForSelector("text=Back to home");
+  await page.getByRole("button", { name: "+ Add recovery (sauna / red light)" }).click();
+  await page.getByRole("button", { name: "Sauna · 15 min" }).click();
+  const sauna = page.locator("[aria-roledescription=slide]").last().locator('[aria-label="Sauna timer"]');
+  await expect(sauna).toContainText("15:00");
+  const more = sauna.getByRole("button", { name: "Sauna: 1 minute more" });
+  for (let i = 0; i < 12; i++) if (await more.isEnabled()) await more.click();
+  await expect(sauna).toContainText("25:00");
+  await expect(more).toBeDisabled(); // 25 is the most
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("ags:recovery")))!)).toEqual({ sauna: true, redlight: false, saunaMinutes: 25 });
+  await sauna.screenshot({ path: test.info().outputPath("sauna-length.png") });
+  await sauna.getByRole("button", { name: "Sauna: 1 minute less" }).click();
+  await expect(sauna).toContainText("24:00");
+
+  // Remembered on the next workout; the buttons hide once the timer starts.
+  await openApp(page);
+  await page.locator('button[aria-label^="Legs:"]').dispatchEvent("click");
+  await page.waitForSelector("text=Back to home");
+  const next = page.locator("[aria-roledescription=slide]").last().locator('[aria-label="Sauna timer"]');
+  await expect(next).toContainText("24:00");
+  await next.getByRole("button", { name: "Start sauna" }).click();
+  await expect(next.locator('[aria-label="Sauna length"]')).toHaveCount(0);
+});

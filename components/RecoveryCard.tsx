@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { beep, formatClock, unlockAudio, useWakeLock } from "@/components/RestTimer";
 import {
   RECOVERY,
+  SAUNA_MAX,
+  SAUNA_MIN,
+  clampSauna,
   clearRecoverySession,
+  minutesFor,
   kindsOf,
   loadRecoveryLog,
   saveRecoverySession,
@@ -70,7 +74,7 @@ export function RecoveryCard({
               plan[k] ? "border-amber-300 bg-amber-300 text-zinc-950" : "border-zinc-700 text-zinc-300 hover:border-amber-300"
             }`}
           >
-            {RECOVERY[k].label} · {RECOVERY[k].minutes} min
+            {RECOVERY[k].label} · {minutesFor(k, plan)} min
           </button>
         ))}
       </div>
@@ -81,6 +85,8 @@ export function RecoveryCard({
             key={k}
             kind={k}
             done={log[k]?.minutes ?? null}
+            minutes={minutesFor(k, plan)}
+            onMinutes={k === "sauna" ? (m) => onChange({ ...plan, saunaMinutes: clampSauna(m) }) : undefined}
             onDone={(minutes) => {
               saveRecoverySession(owner, k, { date: today(), minutes });
               const next = loadRecoveryLog(owner);
@@ -101,15 +107,21 @@ export function RecoveryCard({
 function RecoveryTimer({
   kind,
   done,
+  minutes,
+  onMinutes,
   onDone,
   onUndo,
 }: {
   kind: RecoveryKind;
   done: number | null;
+  /** This session's length (sauna: the chosen 5–25 minutes). */
+  minutes: number;
+  /** Set when the length can be changed (sauna only). */
+  onMinutes?: (minutes: number) => void;
   onDone: (minutes: number) => void;
   onUndo: () => void;
 }) {
-  const { label, minutes, note } = RECOVERY[kind];
+  const { label, note } = RECOVERY[kind];
   // Timestamps rather than tick counting, like the rest and cardio timers.
   const [endAt, setEndAt] = useState<number | null>(null);
   const [pausedLeft, setPausedLeft] = useState<number | null>(null);
@@ -176,6 +188,33 @@ function RecoveryTimer({
           </span>
         )}
       </div>
+
+      {onMinutes && done === null && !started && (
+        <div role="group" aria-label={`${label} length`} className="mt-2 flex items-center gap-2">
+          <button
+            type="button"
+            aria-label={`${label}: 1 minute less`}
+            disabled={minutes <= SAUNA_MIN}
+            onClick={() => onMinutes(minutes - 1)}
+            className="grid h-9 w-9 place-items-center rounded-full bg-zinc-800 text-lg font-bold text-zinc-100 disabled:opacity-30"
+          >
+            −
+          </button>
+          <span className="min-w-[4.5rem] text-center text-sm font-semibold tabular-nums">{minutes} min</span>
+          <button
+            type="button"
+            aria-label={`${label}: 1 minute more`}
+            disabled={minutes >= SAUNA_MAX}
+            onClick={() => onMinutes(minutes + 1)}
+            className="grid h-9 w-9 place-items-center rounded-full bg-zinc-800 text-lg font-bold text-zinc-100 disabled:opacity-30"
+          >
+            +
+          </button>
+          <span className="text-xs text-zinc-500">
+            {SAUNA_MIN}–{SAUNA_MAX} min
+          </span>
+        </div>
+      )}
 
       {done !== null ? (
         <button type="button" onClick={onUndo} className="mt-2 text-xs font-semibold text-zinc-500 hover:text-zinc-300">

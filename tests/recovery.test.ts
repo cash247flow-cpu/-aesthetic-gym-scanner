@@ -67,3 +67,18 @@ test("weekly totals count sessions and minutes logged between two dates, inclusi
   });
   assert.deepEqual(r.recoveryTotals("2026-11-20", "2026-11-21"), { sauna: { sessions: 0, minutes: 0 }, redlight: { sessions: 0, minutes: 0 } });
 });
+
+test("the sauna length is adjustable from 5 to 25 minutes (default 15) and remembered; red light stays 12", () => {
+  assert.equal(r.minutesFor("sauna", null), 15);
+  assert.equal(r.minutesFor("redlight", { sauna: true, redlight: true, saunaMinutes: 25 }), 12);
+  r.saveRecoveryPlan({ sauna: true, redlight: false, saunaMinutes: 22 });
+  assert.equal(r.minutesFor("sauna", r.loadRecoveryPlan()), 22);
+  // Out-of-range or broken values are clamped or ignored, never trusted.
+  store.set("ags:recovery", JSON.stringify({ sauna: true, redlight: false, saunaMinutes: 90 }));
+  assert.equal(r.minutesFor("sauna", r.loadRecoveryPlan()), 25);
+  store.set("ags:recovery", JSON.stringify({ sauna: true, redlight: false, saunaMinutes: 1 }));
+  assert.equal(r.minutesFor("sauna", r.loadRecoveryPlan()), 5);
+  store.set("ags:recovery", JSON.stringify({ sauna: true, redlight: false, saunaMinutes: "lots" }));
+  assert.equal(r.minutesFor("sauna", r.loadRecoveryPlan()), 15);
+  assert.equal(r.clampSauna(17.6), 18);
+});

@@ -4,7 +4,18 @@
 
 export type RecoveryKind = "sauna" | "redlight";
 /** Which sessions to add after lifting; null = none. */
-export type RecoveryPlan = { sauna: boolean; redlight: boolean };
+/** saunaMinutes: the chosen sauna length (SAUNA_MIN–SAUNA_MAX); missing = the 15-minute default. */
+export type RecoveryPlan = { sauna: boolean; redlight: boolean; saunaMinutes?: number };
+
+/** The sauna timer can be set from 5 to 25 minutes, in 1-minute steps. */
+export const SAUNA_MIN = 5;
+export const SAUNA_MAX = 25;
+export const clampSauna = (m: unknown): number | undefined =>
+  typeof m === "number" && Number.isFinite(m) ? Math.min(SAUNA_MAX, Math.max(SAUNA_MIN, Math.round(m))) : undefined;
+
+/** A session's length on this plan: the chosen sauna length, or the default. */
+export const minutesFor = (kind: RecoveryKind, plan: RecoveryPlan | null): number =>
+  kind === "sauna" ? (clampSauna(plan?.saunaMinutes) ?? RECOVERY.sauna.minutes) : RECOVERY[kind].minutes;
 export type RecoveryEntry = { date: string; minutes: number };
 export type RecoveryLog = Partial<Record<RecoveryKind, RecoveryEntry>>;
 
@@ -38,7 +49,8 @@ export function loadRecoveryPlan(): RecoveryPlan | null {
     if (raw === null) return null;
     const parsed = JSON.parse(raw) as RecoveryPlan | typeof OFF;
     if (parsed === OFF || typeof parsed !== "object" || !parsed) return null;
-    const plan = { sauna: parsed.sauna === true, redlight: parsed.redlight === true };
+    const saunaMinutes = clampSauna(parsed.saunaMinutes);
+    const plan: RecoveryPlan = { sauna: parsed.sauna === true, redlight: parsed.redlight === true, ...(saunaMinutes ? { saunaMinutes } : {}) };
     return plan.sauna || plan.redlight ? plan : null;
   } catch {
     return null;
