@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeWeek, type ReviewInput } from "@/lib/review/metrics";
 import { periodFor } from "@/lib/review/period";
-import { defaultWins, winCandidates } from "@/lib/review/winsCard";
+import { defaultWins, winCandidates, type WinKey, type WinMetric } from "@/lib/review/winsCard";
 import { referralLink, referralToken } from "@/lib/achievements/sharePrefs";
 
 const W = periodFor("2026-10-20", 0);
@@ -76,4 +76,21 @@ test("weekly wins: sauna and red light minutes can go on the card, after the tra
   assert.equal(winCandidates(rec(0, 0), "lb").find((x) => x.key === "recovery"), undefined);
   const old = { ...computeWeek(base, W), recovery: undefined };
   assert.equal(winCandidates(old, "lb").find((x) => x.key === "recovery"), undefined);
+});
+
+test("weekly wins: sauna and red light minutes are a default pick, taking the fourth spot when needed", () => {
+  const recovery = { sauna: { sessions: 1, minutes: 15 }, redlight: { sessions: 0, minutes: 0 } };
+  const win = (key: WinKey, body = false): WinMetric => ({ key, value: "1", label: key, ...(body ? { body } : {}) });
+  // Four other wins: recovery replaces the fourth (here "lb lifted").
+  const full = [win("workouts"), win("prs"), win("habits"), win("cardio"), win("volume"), win("recovery"), win("weight", true)];
+  assert.deepEqual(defaultWins(full), ["workouts", "prs", "habits", "recovery"]);
+  // Fewer wins: simply included.
+  assert.deepEqual(defaultWins([win("workouts"), win("recovery")]), ["workouts", "recovery"]);
+  // Not logged: defaults unchanged.
+  assert.deepEqual(defaultWins(full.filter((x) => x.key !== "recovery")), ["workouts", "prs", "habits", "cardio"]);
+  // From real metrics: the card's display order is unchanged (recovery listed after volume).
+  const m = { ...computeWeek(base, W), recovery };
+  const keys = winCandidates(m, "lb").map((x) => x.key);
+  assert.equal(keys[keys.length - 1], "recovery");
+  assert.ok(defaultWins(winCandidates(m, "lb")).includes("recovery"));
 });

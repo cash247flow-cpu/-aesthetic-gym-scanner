@@ -46,5 +46,14 @@ export function winCandidates(m: WeekMetrics, unit: "lb" | "kg"): WinMetric[] {
   return out;
 }
 
-/** Default selection: up to four, achievements first, body numbers only if the user adds them. */
-export const defaultWins = (c: WinMetric[]): WinKey[] => c.filter((x) => !x.body).slice(0, 4).map((x) => x.key);
+/**
+ * Default selection: up to four, achievements first, body numbers only if the user adds them.
+ * Sauna & red light minutes are always a default pick when logged (the owner's choice): with four
+ * other wins, they take the fourth spot.
+ */
+export function defaultWins(c: WinMetric[]): WinKey[] {
+  const picks = c.filter((x) => !x.body).map((x) => x.key);
+  const first = picks.slice(0, 4);
+  if (picks.includes("recovery") && !first.includes("recovery")) first[3] = "recovery";
+  return first;
+}

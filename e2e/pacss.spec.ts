@@ -748,7 +748,7 @@ test("weekly wins card: sauna and red light minutes can be shown on the card", a
   const item = page.locator('label:has-text("Sauna & red light minutes: 37")');
   await expect(item).toBeVisible();
   await expect(item).toContainText("Sauna 25 · Red light 12");
-  await expect(item.locator("input")).toBeChecked(); // fewer than four wins this week, so it's picked by default
+  await expect(item.locator("input")).toBeChecked(); // always a default pick when logged
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator('button:has-text("Save image")').click()]);
   expect(dl.suggestedFilename()).toMatch(/\.png$/);
   await page.locator('img[alt="Weekly Wins preview"]').screenshot({ path: test.info().outputPath("wins-recovery.png") });
