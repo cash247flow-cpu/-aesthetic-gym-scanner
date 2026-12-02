@@ -922,3 +922,49 @@ test("macros & recipes: a week's shopping goes to the grocery list, less food on
   await page.locator("button:has-text('Back')").first().click();
   await expect(page.locator("h1")).toContainText("Macros & recipes");
 });
+
+test("macros & recipes: use the recipes as a phase's meal plan: its meals and targets change, eaten ticks and the other phase stay", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("ags:macros:calc", JSON.stringify({ weightLb: 165, mode: "conservative" }));
+    localStorage.setItem("ags:meals:phase", "phase2");
+    localStorage.setItem("ags:meals", JSON.stringify({ [new Date().toLocaleDateString("en-CA")]: { breakfast: true } }));
+  });
+  await openApp(page);
+  await go(page, "More", "Macros & recipes");
+  const use = page.locator('[aria-label="Use as meal plan"]');
+  await use.locator('button:has-text("Use these recipes as my Phase 2 meal plan")').click();
+  await expect(use.locator("[role=status]")).toContainText("182 P · 159 C · 50 F");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ags:meals:targets")!).phase2)).toEqual({ protein: 182, carbs: 159, fat: 50 });
+
+  await use.locator('button:has-text("Open Meal plan")').click();
+  await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("Egg White Scramble with Mushroom");
+  await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("6 egg whites");
+  await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("✓ Eaten"); // today's tick kept
+  await expect(page.locator('[aria-label="Dinner"]')).toContainText("Chicken & Lentil Stew");
+  await expect(page.locator('[aria-label="Last target change"]')).toContainText("set by you from the macro calculator");
+  // The other phase keeps its meals.
+  await page.locator('[aria-label="Nutrition phase"] button').first().click();
+  await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("Egg Omelet & Sardines");
+  await shot(page, "macros-meal-plan");
+
+  await page.locator("button:has-text('Back')").last().click();
+  await expect(page.locator("h1")).toContainText("Macros & recipes");
+});
+
+test("macros & recipes: undo right after using the recipes as the meal plan", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("ags:macros:calc", JSON.stringify({ weightLb: 165, mode: "aggressive" }));
+  });
+  await openApp(page);
+  await go(page, "More", "Macros & recipes");
+  const use = page.locator('[aria-label="Use as meal plan"]');
+  await use.locator('button:has-text("Use these recipes as my Current meal plan")').click();
+  expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("ags:meals:custom")!)).sort())).toEqual(["breakfast:current", "dinner:current", "lunch:current"]);
+  await use.locator('button:has-text("Undo")').click();
+  await expect(use.locator("[role=status]")).toContainText("previous Current meals and targets are back");
+  expect(await page.evaluate(() => [localStorage.getItem("ags:meals:custom"), localStorage.getItem("ags:meals:targets")])).toEqual([null, null]);
+});

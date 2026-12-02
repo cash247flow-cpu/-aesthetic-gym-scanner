@@ -7,7 +7,9 @@ import { loadEntries, trendEntries } from "@/lib/bodyLog";
 import { fromLb, type Unit } from "@/lib/units";
 import { MODE_LABEL, MULTIPLIER, asTargets, budgetFor, loadCalc, parseWeight, saveCalc, type CalcMode } from "@/lib/macroCalc";
 import { DEFAULT_TARGETS, PHASES, loadPhase, loadTargets, sameMacros, saveTargets, type MealPhase, type Targets } from "@/lib/meals";
-import { applyChange, recordChange } from "@/lib/planChanges";
+import { applyChange, markUndone, recordChange, undoChange, type PlanChange } from "@/lib/planChanges";
+import { loadMealEdits, saveMealEdits, type MealEdits } from "@/lib/mealEdits";
+import { recipesAsPlan } from "@/lib/recipeMeals";
 import { loadGrocery, saveGrocery } from "@/lib/nutrition/grocery";
 import { loadInventory } from "@/lib/nutrition/inventory";
 import { addWeekToGrocery, shopText, weekShopping, type ShopResult } from "@/lib/recipeGrocery";
@@ -146,7 +148,7 @@ export function MacrosView({ onBack, onMealPlan, onGrocery }: { onBack: () => vo
         )}
       </section>
 
-      {budget && <RecipesFor budget={budget.kcal} target={asTargets(budget)} onGrocery={onGrocery} />}
+      {budget && <RecipesFor budget={budget.kcal} target={asTargets(budget)} phase={phase} onGrocery={onGrocery} onMealPlan={onMealPlan} />}
     </section>
   );
 }
@@ -155,7 +157,19 @@ function macroLine(t: Totals) {
   return `${n(t.kcal)} kcal · ${n(t.protein)} g protein · ${n(t.carbs)} g carbs · ${n(t.fat)} g fat`;
 }
 
-function RecipesFor({ budget, target, onGrocery }: { budget: number; target: { protein: number; carbs: number; fat: number }; onGrocery: () => void }) {
+function RecipesFor({
+  budget,
+  target,
+  phase,
+  onGrocery,
+  onMealPlan,
+}: {
+  budget: number;
+  target: { protein: number; carbs: number; fat: number };
+  phase: MealPhase;
+  onGrocery: () => void;
+  onMealPlan: () => void;
+}) {
   const plan = plansFor(budget);
   const day = dayTotals(plan.recipes);
   const exact = plan.factor === 1;
@@ -210,6 +224,8 @@ function RecipesFor({ budget, target, onGrocery }: { budget: number; target: { p
         </tbody>
       </table>
       <p className="mt-1 text-[11px] text-zinc-500">Recipe numbers are added up from the calories and macros listed for each ingredient.</p>
+
+      <UseAsPlan key={budget} phase={phase} recipes={plan.recipes} target={target} onMealPlan={onMealPlan} />
 
       <ol className="mt-4 grid grid-cols-1 gap-3">
         {plan.recipes.map((r) => (
@@ -335,5 +351,90 @@ function WeekShopping({ recipes, budget, onGrocery }: { recipes: Recipe[]; budge
         </div>
       )}
     </section>
+  );
+}
+
+/** Puts these recipes in one phase's Meal plan and sets that phase's targets, in one tap (undoable). */
+function UseAsPlan({
+  phase,
+  recipes,
+  target,
+  onMealPlan,
+}: {
+  phase: MealPhase;
+  recipes: Recipe[];
+  target: { protein: number; carbs: number; fat: number };
+  onMealPlan: () => void;
+}) {
+  const label = PHASES[phase].label;
+  const [done, setDone] = useState<{ before: MealEdits; after: MealEdits; change: PlanChange | null } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  function persistTargets(all: Targets) {
+    const isDefault = (Object.keys(all) as MealPhase[]).every((p) => sameMacros(all[p], DEFAULT_TARGETS[p]));
+    saveTargets(isDefault ? null : all);
+  }
+
+  function apply() {
+    const before = loadMealEdits();
+    const r = recipesAsPlan(before, loadTargets(), phase, recipes, target);
+    saveMealEdits(r.edits);
+    if (r.change) {
+      persistTargets(r.targets);
+      recordChange(r.change);
+    }
+    setDone({ before, after: r.edits, change: r.change });
+    setMsg(
+      r.edits === before && !r.change
+        ? `These recipes and targets are already your ${label} plan.`
+        : `Done — your ${label} breakfast, lunch and dinner are these recipes, and your ${label} targets are ${target.protein} P · ${target.carbs} C · ${target.fat} F g.`,
+    );
+  }
+
+  function undo() {
+    if (!done) return;
+    // Only put things back if nothing was changed since, so a later edit is never lost.
+    if (JSON.stringify(loadMealEdits()) !== JSON.stringify(done.after)) return setMsg("Your meals have changed since, so this can't be undone here — use Undo or Reset on each meal in the Meal plan.");
+    if (done.change) {
+      const r = undoChange(loadTargets(), done.change);
+      if (!r.ok) return setMsg(r.reason);
+      persistTargets(r.targets);
+      markUndone(done.change.id);
+    }
+    saveMealEdits(done.before);
+    setDone(null);
+    setMsg(`Undone — your previous ${label} meals and targets are back.`);
+  }
+
+  return (
+    <div aria-label="Use as meal plan" className="mt-4 rounded-2xl border border-lime-400/30 bg-zinc-900 p-4">
+      <button
+        type="button"
+        onClick={apply}
+        className="h-11 w-full rounded-xl bg-lime-400 text-sm font-semibold text-zinc-950 transition hover:bg-lime-300 active:scale-[0.98]"
+      >
+        Use these recipes as my {label} meal plan
+      </button>
+      <p className="mt-2 text-xs text-zinc-400">
+        Puts these three recipes in the Meal plan&apos;s {label} breakfast, lunch and dinner (the other phase keeps its meals) and sets your{" "}
+        {label} targets to {target.protein} P · {target.carbs} C · {target.fat} F g. To change the other phase, switch phase in the Meal plan
+        first. Today&apos;s eaten ticks stay as they are.
+      </p>
+      {msg && (
+        <div role="status" className="mt-2 text-sm text-zinc-300">
+          <p>{msg}</p>
+          <p className="mt-1 flex gap-4">
+            <button type="button" onClick={onMealPlan} className="font-semibold text-lime-300/90 hover:text-lime-200">
+              Open Meal plan →
+            </button>
+            {done && (done.after !== done.before || done.change) && (
+              <button type="button" onClick={undo} className="font-semibold text-zinc-400 hover:text-zinc-200">
+                ↶ Undo
+              </button>
+            )}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }

@@ -168,3 +168,60 @@ test("food on hand is taken off; unclear amounts are added in full with a note; 
   assert.equal(again.items.length, res.items.length);
   assert.equal(new Map(again.items.map((i) => [i.name, i])).get("Tilapia")!.qty, 840);
 });
+
+// ─── Recipes as the Meal plan ───────────────────────────────────────────
+import { MEALS } from "@/lib/meals";
+import { applyEdits, editMeal, isShared, parseEdits, resetMeal, undoMeal, type MealEdits } from "@/lib/mealEdits";
+import { recipeContent, recipesAsPlan } from "@/lib/recipeMeals";
+
+test("a recipe becomes a meal in PFC order, within the meal editor's limits", () => {
+  for (const plan of r.PLANS)
+    for (const x of plan.recipes) {
+      const m = recipeContent(x);
+      assert.equal(m.title, x.title);
+      assert.ok(m.title.length <= 80 && m.foods.length <= 15 && m.foods.every((f) => f.text.length <= 120));
+      const kinds = m.foods.map((f) => f.kind).join("");
+      assert.match(kinds, /^P+F+C+$/, `${x.title}: ${kinds}`);
+    }
+  assert.equal(recipeContent(r.plansFor(1650).recipes[0]).foods[0].text, "7 egg whites");
+});
+
+test("one tap: this phase's three meals become the recipes and its targets the budget; the other phase is untouched", () => {
+  const p = r.plansFor(1815);
+  const out = recipesAsPlan({}, DEFAULT_TARGETS, "phase2", p.recipes, { protein: 182, carbs: 159, fat: 50 }, 5);
+  const phase2 = applyEdits("phase2", MEALS.phase2, out.edits);
+  assert.deepEqual(phase2.map((m) => m.title), p.recipes.map((x) => x.title));
+  assert.ok(phase2.every((m) => m.edited && m.canUndo));
+  const current = applyEdits("current", MEALS.current, out.edits);
+  assert.deepEqual(current.map((m) => m.title), MEALS.current.map((m) => m.title));
+  assert.deepEqual(out.targets.phase2, { protein: 182, carbs: 159, fat: 50 });
+  assert.deepEqual(out.targets.current, DEFAULT_TARGETS.current);
+  assert.equal(out.change?.origin, "macro-calculator");
+  assert.deepEqual(Object.keys(out.edits).sort(), ["breakfast:phase2", "dinner:phase2", "lunch:phase2"]);
+  // Stored and read back (the format older edits use still parses too).
+  assert.deepEqual(Object.keys(parseEdits(JSON.parse(JSON.stringify(out.edits)))).sort(), ["breakfast:phase2", "dinner:phase2", "lunch:phase2"]);
+  // Both phases can hold different recipe plans.
+  const both = recipesAsPlan(out.edits, out.targets, "current", r.plansFor(1650).recipes, { protein: 165, carbs: 144, fat: 46 }, 6);
+  assert.equal(applyEdits("current", MEALS.current, both.edits)[0].foods[0].text, "7 egg whites");
+  assert.equal(applyEdits("phase2", MEALS.phase2, both.edits)[0].foods[0].text, "6 egg whites");
+});
+
+test("a phase's own breakfast wins over the shared one; editing, undo and reset work on it", () => {
+  const breakfast = MEALS.current[0];
+  const shared: MealEdits = editMeal({}, "current", breakfast, { title: "My shared breakfast", foods: [{ kind: "P", text: "3 eggs" }] }, 1);
+  assert.ok(isShared(shared, "phase2", "breakfast"));
+  const out = recipesAsPlan(shared, DEFAULT_TARGETS, "current", r.plansFor(1650).recipes, DEFAULT_TARGETS.current, 2);
+  assert.ok(!isShared(out.edits, "current", "breakfast"));
+  assert.equal(applyEdits("current", MEALS.current, out.edits)[0].title, r.plansFor(1650).recipes[0].title);
+  assert.equal(applyEdits("phase2", MEALS.phase2, out.edits)[0].title, "My shared breakfast"); // other phase keeps the shared one
+  // Editing now changes the phase's own version, not the shared one.
+  const edited = editMeal(out.edits, "current", breakfast, { title: "Tweaked", foods: [{ kind: "P", text: "8 egg whites" }] }, 3);
+  assert.equal(edited["breakfast"]!.title, "My shared breakfast");
+  assert.equal(edited["breakfast:current"]!.title, "Tweaked");
+  // Undo on the recipe version falls back to the shared breakfast it replaced.
+  const undone = undoMeal(out.edits, "current", breakfast);
+  assert.equal(undone["breakfast:current"], undefined);
+  assert.equal(applyEdits("current", MEALS.current, undone)[0].title, "My shared breakfast");
+  // Reset goes to the plan's default for this phase.
+  assert.equal(applyEdits("current", MEALS.current, resetMeal(out.edits, "current", breakfast, 4))[0].title, breakfast.title);
+});

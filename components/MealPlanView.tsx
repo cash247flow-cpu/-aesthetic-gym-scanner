@@ -23,7 +23,7 @@ import { loadCronometer, parseCronometerDaily, saveCronometer, type DayTotals } 
 import { todayStr } from "@/lib/habits";
 import { MealEditor } from "@/components/MealEditor";
 import { nutritionLine } from "@/lib/cronometerMeals";
-import { applyEdits, editMeal, loadMealEdits, resetMeal, saveMealEdits, undoMeal, type MealContent, type MealEdits } from "@/lib/mealEdits";
+import { applyEdits, editMeal, isShared, loadMealEdits, resetMeal, saveMealEdits, undoMeal, type MealContent, type MealEdits } from "@/lib/mealEdits";
 import { ORIGIN_LABEL, applyChange, lastChange, loadChanges, markUndone, recordChange, undoChange, type PlanChange } from "@/lib/planChanges";
 import { AccentLast, TITLE } from "@/components/ui";
 
@@ -58,7 +58,7 @@ export function MealPlanView({ onBack, fromReview = false, onMacros }: { onBack:
     setEditing(null);
     setMealMsg({ id, text });
   }
-  const shared = (id: MealId) => (id === "dinner" ? "" : " (both phases)");
+  const shared = (id: MealId) => (isShared(mealEdits, phase, id) ? " (both phases)" : "");
   const eatenCount = meals.filter((m) => todayEaten[m.id]).length;
 
   function choosePhase(p: MealPhase) {
