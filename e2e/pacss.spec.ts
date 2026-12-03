@@ -875,6 +875,10 @@ test("macros & recipes: budget from body weight, recipes to match, and Use as my
   await expect(page.locator('[aria-label="Recipes"]')).toContainText("Scaled from the 1,815 kcal plan");
 
   await page.getByLabel("Body weight in lb").fill("165");
+  // After changing weight and mode there is one "Use these recipes" card, with this budget's targets.
+  await expect(page.locator('[aria-label="Use as meal plan"]')).toHaveCount(1);
+  await expect(page.locator('[aria-label="Use as meal plan"]')).toContainText("165 P · 144 C · 46 F g");
+  await expect(page.locator('[aria-label="Shopping for the week"]')).toHaveCount(1);
   await page.locator('button:has-text("Use as my Current targets")').click();
   await expect(page.locator("[role=status]")).toContainText("Saved as your Current targets");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ags:meals:targets")!).current)).toEqual({ protein: 165, carbs: 144, fat: 46 });
@@ -915,14 +919,14 @@ test("macros & recipes: a week's shopping goes to the grocery list, less food on
   await shop.locator('button:has-text("Add the week to my grocery list")').click();
   await expect(shop.locator("[role=status]")).toContainText("Already on hand: Sardines");
   const list = await page.evaluate(() => JSON.parse(localStorage.getItem("ags:nutrition:grocery")!));
-  expect(list.find((i: { name: string }) => i.name === "Wild salmon")).toMatchObject({ qty: 1000, unit: "g", from: "meal" });
+  expect(list.find((i: { name: string }) => i.name === "Wild salmon")).toMatchObject({ qty: 930, unit: "g", from: "meal" });
   expect(list.find((i: { name: string }) => i.name === "Sardines")).toBeUndefined();
   // A second tap updates the same lines instead of adding another week or duplicates.
   await shop.locator('button:has-text("Update the week on my grocery list")').click();
   await expect(shop.locator("[role=status]")).toContainText("not added twice");
   const again = await page.evaluate(() => JSON.parse(localStorage.getItem("ags:nutrition:grocery")!));
   expect(again.map((i: { id: string }) => i.id)).toEqual(list.map((i: { id: string }) => i.id));
-  expect(again.find((i: { name: string }) => i.name === "Wild salmon").qty).toBe(1000);
+  expect(again.find((i: { name: string }) => i.name === "Wild salmon").qty).toBe(930);
   await shop.locator('button:has-text("Open grocery list")').click();
   await expect(page.locator("text=Wild salmon").first()).toBeVisible();
   await page.locator("button:has-text('Back')").first().click();
@@ -946,7 +950,7 @@ test("macros & recipes: use the recipes as a phase's meal plan: its meals and ta
 
   await use.locator('button:has-text("Open Meal plan")').click();
   await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("Egg White Scramble with Mushroom");
-  await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("6 egg whites");
+  await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("11 egg whites");
   await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("✓ Eaten"); // today's tick kept
   await expect(page.locator('[aria-label="Dinner"]')).toContainText("Chicken & Lentil Stew");
   await expect(page.locator('[aria-label="Last target change"]')).toContainText("set by you from the macro calculator");

@@ -80,12 +80,16 @@ test("plans as written at 1,650 and 1,815, with the fixes folded in and totals a
   const day = r.dayTotals(p1650.recipes);
   const sum = p1650.recipes.reduce((s, x) => s + r.totalsOf(x.ingredients).kcal, 0);
   assert.equal(day.kcal, sum);
-  assert.equal(Math.round(day.kcal), 1660);
+  assert.equal(Math.round(day.kcal), 1650, "the day adds up to its budget");
 
   const p1815 = r.plansFor(1815);
   assert.equal(p1815.base.kcal, 1815);
   assert.equal(p1815.factor, 1);
-  assert.ok(p1815.recipes[0].ingredients.map(r.ingredientText).includes("6 egg whites"));
+  assert.ok(p1815.recipes[0].ingredients.map(r.ingredientText).includes("11 egg whites"));
+  assert.equal(Math.round(r.dayTotals(p1815.recipes).kcal), 1815, "the day adds up to its budget");
+  // A resized line keeps the owner's numbers per gram: 80 g tilapia at 87 kcal → 110 g at 119.6 kcal.
+  const tilapia = p1815.recipes[0].ingredients.find((i) => i.name === "tilapia")!;
+  assert.deepEqual([tilapia.amount, Math.round(tilapia.kcal * 10) / 10], [110, 119.6]);
   assert.ok(!p1815.recipes[1].ingredients.some((i) => i.name === "olive oil"), "lunch drizzle trimmed");
 });
 
@@ -94,7 +98,7 @@ test("other budgets scale the nearest plan to land on the budget, in measurable 
     const p = r.plansFor(budget);
     assert.equal(p.base, r.nearestPlan(budget));
     const kcal = r.dayTotals(p.recipes).kcal;
-    assert.ok(Math.abs(kcal - budget) / budget < 0.05, `${budget}: ${kcal}`);
+    assert.ok(Math.abs(kcal - budget) / budget < 0.025, `${budget}: ${kcal}`);
     for (const i of p.recipes.flatMap((x) => x.ingredients)) {
       const step = i.unit === "g" ? 5 : i.unit === "egg white" ? 1 : 0.5;
       assert.equal(Math.round(i.amount / step) * step, i.amount, `${i.name} ${i.amount}`);
@@ -132,7 +136,7 @@ const inv = (name: string, qty: number | null, unit: InventoryItem["unit"]): Inv
 
 test("a week by the rotation: 7 of each day, salmon instead of chicken at the two salmon dinners", () => {
   const lines = new Map(weekShopping(r.plansFor(1650).recipes).map((l) => [l.key, l]));
-  assert.deepEqual([lines.get("wild salmon")!.qty, lines.get("wild salmon")!.unit], [1000, "g"]); // 7 × 100 lunch + 2 × 150 dinner
+  assert.deepEqual([lines.get("wild salmon")!.qty, lines.get("wild salmon")!.unit], [930, "g"]); // 7 × 90 lunch + 2 × 150 dinner
   assert.equal(lines.get("chicken breast")!.qty, 1100); // 7 × 50 lunch + 5 × 150 dinner
   assert.deepEqual([lines.get("egg whites")!.qty, lines.get("egg whites")!.unit], [49, "item"]);
   assert.deepEqual([lines.get("sardines")!.qty, lines.get("sardines")!.unit], [7, "can"]);
@@ -146,7 +150,7 @@ test("food on hand is taken off; unclear amounts are added in full with a note; 
   const have = [
     inv("Eggs", 2, "dozen"), // 24 → 25 more
     inv("Sardines", 10, "can"), // enough → skipped
-    inv("Salmon fillet", 1, "lb"), // 454 g → 550 g more
+    inv("Salmon fillet", 1, "lb"), // 454 g → 480 g more
     inv("Black lentils (dry)", 500, "g"), // cooked vs dry → unclear
     inv("Olive oil", 1, "bottle"), // no conversion → unclear
     inv("Spinach", null, null), // no amount → unclear
@@ -155,20 +159,20 @@ test("food on hand is taken off; unclear amounts are added in full with a note; 
   const res = addWeekToGrocery([], lines, have, "recipe week 1,650 kcal", 1);
   const byName = new Map(res.items.map((i) => [i.name, i]));
   assert.equal(byName.get("Eggs")!.qty, 25);
-  assert.equal(byName.get("Wild salmon")!.qty, 550);
+  assert.equal(byName.get("Wild salmon")!.qty, 480);
   assert.ok(!byName.has("Sardines"));
   assert.deepEqual(res.covered, ["Sardines"]);
   assert.deepEqual(res.unclear.sort(), ["Black lentils", "Olive oil", "Spinach"]);
   assert.equal(byName.get("Black lentils")!.qty, 1400);
   assert.match(byName.get("Black lentils")!.note, /check/);
-  assert.equal(byName.get("Tilapia")!.qty, 420);
+  assert.equal(byName.get("Tilapia")!.qty, 630);
   for (const i of res.items) assert.equal(i.from, "meal");
   // Tapping again updates the same lines to this week's amounts — no duplicates, no second week.
   const again = addWeekToGrocery(res.items, lines, have, "recipe week 1,650 kcal", 2);
   assert.equal(again.items.length, res.items.length);
   assert.equal(again.added.length, 0);
   assert.equal(again.updated.length, res.added.length);
-  assert.equal(new Map(again.items.map((i) => [i.name, i])).get("Tilapia")!.qty, 420);
+  assert.equal(new Map(again.items.map((i) => [i.name, i])).get("Tilapia")!.qty, 630);
   assert.deepEqual(again.items.map((i) => i.id), res.items.map((i) => i.id)); // same lines, same order
 });
 
@@ -199,7 +203,7 @@ test("never duplicates a food already on the list; old duplicate recipe lines co
   assert.equal(named("Salmon fillets").length, 1);
   assert.equal(named("Chicken breast").length, 1, "basket item left alone, nothing added");
   assert.equal(named("Tilapia").length, 1);
-  assert.equal(named("Tilapia")[0].qty, 420);
+  assert.equal(named("Tilapia")[0].qty, 630);
   assert.equal(named("Kiwi").length, 1);
   assert.deepEqual(res.listed.sort(), ["Chicken breast", "Kiwi", "Wild salmon"]);
   assert.deepEqual(res.updated.map((l) => l.name), ["Tilapia"]);
@@ -242,7 +246,7 @@ test("one tap: this phase's three meals become the recipes and its targets the b
   // Both phases can hold different recipe plans.
   const both = recipesAsPlan(out.edits, out.targets, "current", r.plansFor(1650).recipes, { protein: 165, carbs: 144, fat: 46 }, 6);
   assert.equal(applyEdits("current", MEALS.current, both.edits)[0].foods[0].text, "7 egg whites");
-  assert.equal(applyEdits("phase2", MEALS.phase2, both.edits)[0].foods[0].text, "6 egg whites");
+  assert.equal(applyEdits("phase2", MEALS.phase2, both.edits)[0].foods[0].text, "11 egg whites");
 });
 
 test("a phase's own breakfast wins over the shared one; editing, undo and reset work on it", () => {

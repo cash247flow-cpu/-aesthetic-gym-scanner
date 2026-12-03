@@ -225,7 +225,8 @@ function RecipesFor({
       </table>
       <p className="mt-1 text-[11px] text-zinc-500">Recipe numbers are added up from the calories and macros listed for each ingredient.</p>
 
-      <UseAsPlan key={budget} phase={phase} recipes={plan.recipes} target={target} onMealPlan={onMealPlan} />
+      {/* Keys are unique among this section's children: a shared key leaves stale copies behind. */}
+      <UseAsPlan key={`use-${budget}`} phase={phase} recipes={plan.recipes} target={target} onMealPlan={onMealPlan} />
 
       <ol className="mt-4 grid grid-cols-1 gap-3">
         {plan.recipes.map((r) => (
@@ -258,7 +259,7 @@ function RecipesFor({
         <p className="mt-2 text-xs text-zinc-400">{ROTATION_NOTE}</p>
       </section>
 
-      <WeekShopping key={budget} recipes={plan.recipes} budget={budget} onGrocery={onGrocery} />
+      <WeekShopping key={`shop-${budget}`} recipes={plan.recipes} budget={budget} onGrocery={onGrocery} />
     </section>
   );
 }

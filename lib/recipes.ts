@@ -5,6 +5,12 @@
 // total shown is added up from those lines, so the numbers always match what is listed. The
 // suggested fixes in the original recipes are folded into the ingredient lists.
 //
+// A few amounts are changed so each day's calories add up to its budget (the owner's choice:
+// match calories). A changed line keeps the owner's numbers per gram (or per egg white):
+// `resize(line as listed, new amount)`. The listed lines' protein, carbs and fat add up to less
+// than their calories (small amounts in vegetables, fruit and lean protein aren't listed), so the
+// grams stay below the 40 / 35 / 25 split; the recipes screen shows the difference.
+//
 // For any other budget the nearest plan is scaled: each amount is multiplied by budget ÷ what the
 // plan's ingredients add up to, and rounded to something you can measure (5 g, a whole egg white, half a can,
 // half a kiwi, half a teaspoon), and its macros follow the rounded amount.
@@ -41,6 +47,12 @@ const ing = (name: string, amount: number, unit: IngUnit, kcal: number, protein:
   ...(prep ? { prep } : {}),
 });
 
+/** The owner's line at a new amount, its calories and macros in proportion. */
+const resize = (i: Ingredient, amount: number): Ingredient => {
+  const r = amount / i.amount;
+  return { ...i, amount, kcal: i.kcal * r, protein: i.protein * r, carbs: i.carbs * r, fat: i.fat * r };
+};
+
 const SCRAMBLE_STEPS = [
   "Sauté the red onion and mushrooms in the olive oil, 3–4 min, until soft.",
   "Add the tomato (2 min), then the spinach (1 min) until wilted.",
@@ -68,7 +80,7 @@ const PLAN_1650: RecipePlan = {
       ingredients: [
         ing("egg whites", 7, "egg white", 119, 24.5, 0, 0),
         ing("sardines", 1, "can", 150, 18, 0, 9, "drained"),
-        ing("tilapia", 60, "g", 65, 13, 0, 2.6, "pan-seared, oil included"),
+        resize(ing("tilapia", 60, "g", 65, 13, 0, 2.6, "pan-seared, oil included"), 90),
         ing("mushrooms", 60, "g", 13, 0, 2, 0, "sliced"),
         ing("spinach", 50, "g", 12, 1, 2, 0),
         ing("red onion", 30, "g", 12, 0, 3, 0, "diced"),
@@ -84,7 +96,7 @@ const PLAN_1650: RecipePlan = {
       title: "Salmon & Lentil Bowl with Roasted Veggies",
       style: "Carb-heavy",
       ingredients: [
-        ing("wild salmon", 100, "g", 188, 23, 0, 10, "baked"),
+        resize(ing("wild salmon", 100, "g", 188, 23, 0, 10, "baked"), 90),
         ing("chicken breast", 50, "g", 83, 16, 0, 1.8, "grilled"),
         ing("black lentils", 120, "g", 132, 10, 22, 0, "cooked"),
         ing("quinoa", 30, "g", 36, 0, 6, 0, "cooked"),
@@ -113,7 +125,7 @@ const PLAN_1650: RecipePlan = {
       ingredients: [
         ing("chicken breast", 150, "g", 248, 46, 0, 5, "grilled"),
         ing("black lentils", 80, "g", 88, 6, 14, 0, "cooked"),
-        ing("quinoa", 30, "g", 36, 0, 6, 0, "cooked, alongside"),
+        resize(ing("quinoa", 30, "g", 36, 0, 6, 0, "cooked, alongside"), 10),
         ing("cauliflower", 150, "g", 40, 0, 5, 0, "steamed and mashed"),
         ing("olive oil", 0.5, "tsp", 22, 0, 0, 2.5, "for the mash"),
         ing("mushrooms", 80, "g", 18, 0, 2, 0, "sliced into the stew"),
@@ -138,9 +150,9 @@ const PLAN_1815: RecipePlan = {
       title: "Egg White Scramble with Mushroom, Spinach, Red Onion & Roma Tomato",
       style: "Protein-heavy, low-carb",
       ingredients: [
-        ing("egg whites", 6, "egg white", 102, 21, 0, 0),
+        resize(ing("egg whites", 6, "egg white", 102, 21, 0, 0), 11),
         ing("sardines", 1, "can", 150, 18, 0, 9, "drained"),
-        ing("tilapia", 80, "g", 87, 17, 0, 3.5, "pan-seared, oil included"),
+        resize(ing("tilapia", 80, "g", 87, 17, 0, 3.5, "pan-seared, oil included"), 110),
         ing("mushrooms", 80, "g", 18, 0, 2, 0, "sliced"),
         ing("spinach", 60, "g", 14, 1.5, 2, 0),
         ing("red onion", 40, "g", 16, 0, 4, 0, "diced"),
@@ -173,7 +185,7 @@ const PLAN_1815: RecipePlan = {
         "Cook the lentils and quinoa; wilt the spinach into the hot lentils at the end.",
         "Build the bowl: lentils, spinach and quinoa → roasted veg → salmon → blueberries and kiwi.",
       ],
-      why: "The carb-heavy meal of the day: potato, lentils, quinoa and fruit carry most of the carbs. The olive-oil drizzle is left off to keep the day's fat on target.",
+      why: "The carb-heavy meal of the day: potato, lentils, quinoa and fruit carry most of the carbs. The olive-oil drizzle is left off this bowl.",
     },
     {
       meal: "dinner",
@@ -189,7 +201,7 @@ const PLAN_1815: RecipePlan = {
         ing("red onion", 50, "g", 20, 0, 5, 0, "stew base"),
         ing("roma tomato", 100, "g", 18, 0, 4, 0, "diced into the stew"),
         ing("olive oil", 0.5, "tsp", 22, 0, 0, 2.5, "to sauté"),
-        ing("blueberries", 50, "g", 28, 0, 7, 0),
+        resize(ing("blueberries", 50, "g", 28, 0, 7, 0), 60),
       ],
       steps: STEW_STEPS,
       why: "Medium carbs (about a third of the day's) from the lentils; cauliflower mash keeps carbs lower than potato, and the chicken keeps protein high.",
@@ -229,17 +241,24 @@ export type ScaledPlan = { base: RecipePlan; budget: number; factor: number; rec
 
 /**
  * The recipes for a calorie budget: the nearest plan, as written at its own budget (1,650 or 1,815),
- * otherwise scaled by budget ÷ what that plan's ingredients add up to, so the day lands on the budget.
+ * otherwise scaled by about budget ÷ what that plan's ingredients add up to, so the day lands on
+ * (or as near as measurable amounts allow to) the budget.
  */
 export function plansFor(budget: number): ScaledPlan {
   const base = nearestPlan(budget);
-  const factor = budget === base.kcal ? 1 : budget / dayTotals(base.recipes).kcal;
-  return {
-    base,
-    budget,
-    factor,
-    recipes: base.recipes.map((r) => ({ ...r, ingredients: r.ingredients.map((i) => scaleIngredient(i, factor)) })),
-  };
+  const scaled = (f: number) => base.recipes.map((r) => ({ ...r, ingredients: r.ingredients.map((i) => scaleIngredient(i, f)) }));
+  if (budget === base.kcal) return { base, budget, factor: 1, recipes: base.recipes };
+  // Rounding to measurable amounts (a half can, a whole egg white) can pull the day off the budget,
+  // so try factors near budget ÷ total and keep the one whose rounded day lands closest.
+  const start = budget / dayTotals(base.recipes).kcal;
+  let best = { factor: start, recipes: scaled(start), off: Infinity };
+  for (let k = -60; k <= 60; k++) {
+    const f = start * (1 + k / 500);
+    const recipes = scaled(f);
+    const off = Math.abs(dayTotals(recipes).kcal - budget);
+    if (off < best.off - 1e-9 || (Math.abs(off - best.off) < 1e-9 && Math.abs(f - start) < Math.abs(best.factor - start))) best = { factor: f, recipes, off };
+  }
+  return { base, budget, factor: best.factor, recipes: best.recipes };
 }
 
 export function totalsOf(ingredients: Ingredient[]): Totals {
