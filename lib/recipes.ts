@@ -150,9 +150,9 @@ const PLAN_1815: RecipePlan = {
       title: "Egg White Scramble with Mushroom, Spinach, Red Onion & Roma Tomato",
       style: "Protein-heavy, low-carb",
       ingredients: [
-        resize(ing("egg whites", 6, "egg white", 102, 21, 0, 0), 11),
+        ing("egg whites", 6, "egg white", 102, 21, 0, 0),
         ing("sardines", 1, "can", 150, 18, 0, 9, "drained"),
-        resize(ing("tilapia", 80, "g", 87, 17, 0, 3.5, "pan-seared, oil included"), 110),
+        resize(ing("tilapia", 80, "g", 87, 17, 0, 3.5, "pan-seared, oil included"), 135),
         ing("mushrooms", 80, "g", 18, 0, 2, 0, "sliced"),
         ing("spinach", 60, "g", 14, 1.5, 2, 0),
         ing("red onion", 40, "g", 16, 0, 4, 0, "diced"),
@@ -192,7 +192,7 @@ const PLAN_1815: RecipePlan = {
       title: "Chicken & Lentil Stew with Mushroom, Spinach, Onion & Tomato",
       style: "Medium-carb",
       ingredients: [
-        ing("chicken breast", 150, "g", 248, 46, 0, 5, "grilled"),
+        resize(ing("chicken breast", 150, "g", 248, 46, 0, 5, "grilled"), 185),
         ing("black lentils", 100, "g", 110, 8, 18, 0, "cooked"),
         ing("cauliflower", 150, "g", 40, 0, 5, 0, "steamed and mashed"),
         ing("olive oil", 0.5, "tsp", 22, 0, 0, 2.5, "for the mash"),

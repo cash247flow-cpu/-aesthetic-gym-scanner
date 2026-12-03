@@ -950,7 +950,7 @@ test("macros & recipes: use the recipes as a phase's meal plan: its meals and ta
 
   await use.locator('button:has-text("Open Meal plan")').click();
   await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("Egg White Scramble with Mushroom");
-  await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("11 egg whites");
+  await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("6 egg whites");
   await expect(page.locator('[aria-label="Post-workout breakfast"]')).toContainText("✓ Eaten"); // today's tick kept
   await expect(page.locator('[aria-label="Dinner"]')).toContainText("Chicken & Lentil Stew");
   await expect(page.locator('[aria-label="Last target change"]')).toContainText("set by you from the macro calculator");

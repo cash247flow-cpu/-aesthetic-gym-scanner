@@ -85,11 +85,11 @@ test("plans as written at 1,650 and 1,815, with the fixes folded in and totals a
   const p1815 = r.plansFor(1815);
   assert.equal(p1815.base.kcal, 1815);
   assert.equal(p1815.factor, 1);
-  assert.ok(p1815.recipes[0].ingredients.map(r.ingredientText).includes("11 egg whites"));
+  assert.ok(p1815.recipes[0].ingredients.map(r.ingredientText).includes("6 egg whites"));
   assert.equal(Math.round(r.dayTotals(p1815.recipes).kcal), 1815, "the day adds up to its budget");
-  // A resized line keeps the owner's numbers per gram: 80 g tilapia at 87 kcal → 110 g at 119.6 kcal.
+  // A resized line keeps the owner's numbers per gram: 80 g tilapia at 87 kcal → 135 g at 146.8 kcal.
   const tilapia = p1815.recipes[0].ingredients.find((i) => i.name === "tilapia")!;
-  assert.deepEqual([tilapia.amount, Math.round(tilapia.kcal * 10) / 10], [110, 119.6]);
+  assert.deepEqual([tilapia.amount, Math.round(tilapia.kcal * 10) / 10], [135, 146.8]);
   assert.ok(!p1815.recipes[1].ingredients.some((i) => i.name === "olive oil"), "lunch drizzle trimmed");
 });
 
@@ -246,7 +246,7 @@ test("one tap: this phase's three meals become the recipes and its targets the b
   // Both phases can hold different recipe plans.
   const both = recipesAsPlan(out.edits, out.targets, "current", r.plansFor(1650).recipes, { protein: 165, carbs: 144, fat: 46 }, 6);
   assert.equal(applyEdits("current", MEALS.current, both.edits)[0].foods[0].text, "7 egg whites");
-  assert.equal(applyEdits("phase2", MEALS.phase2, both.edits)[0].foods[0].text, "11 egg whites");
+  assert.equal(applyEdits("phase2", MEALS.phase2, both.edits)[0].foods[0].text, "6 egg whites");
 });
 
 test("a phase's own breakfast wins over the shared one; editing, undo and reset work on it", () => {
