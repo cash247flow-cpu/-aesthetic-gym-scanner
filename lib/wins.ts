@@ -187,9 +187,11 @@ export function finishWorkout(opts: {
   durationMin?: number;
   /** The id the workout's cardio card saved under; defaults to this workout's history id. */
   cardioOwner?: string;
+  /** The workout's day (the day it started, YYYY-MM-DD); defaults to today. */
+  date?: string;
 }): Summary {
   const { session, label, exercises, unit, includeCardio, makeupFor, durationMin, cardioOwner } = opts;
-  const t = today();
+  const t = opts.date ?? today();
 
   let volumeLb = 0;
   let sets = 0;
@@ -237,7 +239,7 @@ export function finishWorkout(opts: {
     // Before PR tracking existed, the set log's previous session is the best baseline we have.
     // A previous session whose unit is unknown is no baseline at all (so no record is claimed).
     const prevKnown = units.prevSets.source !== "ambiguous";
-    const before = stored ? (stored.date === t ? stored.before : stored.best) : prevKnown ? bestOf(rec.prevSets, units.prevSets.unit ?? typedIn) : null;
+    const before = stored ? (stored.date === t ? stored.before : stored.best) : prevKnown ? bestOf(rec.prevSets.filter((r) => r.done !== false), units.prevSets.unit ?? typedIn) : null;
     const bestDate = { ...(stored?.bestDate ?? {}) };
     if (before) {
       for (const kind of Object.keys(PR_LABEL) as PRKind[]) {

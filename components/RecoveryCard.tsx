@@ -24,6 +24,7 @@ const today = () => new Date().toLocaleDateString("en-CA");
  */
 export function RecoveryCard({
   owner,
+  day,
   plan,
   onChange,
   onFinishedChange,
@@ -31,6 +32,8 @@ export function RecoveryCard({
 }: {
   /** The workout these sessions belong to (its history id). */
   owner: string;
+  /** The workout's day (YYYY-MM-DD); defaults to today. */
+  day?: string;
   plan: RecoveryPlan;
   onChange: (plan: RecoveryPlan | null) => void;
   onFinishedChange: (finished: boolean) => void;
@@ -87,7 +90,7 @@ export function RecoveryCard({
             minutes={minutesFor(k, plan)}
             onMinutes={(m) => onChange(withMinutes(plan, k, m))}
             onDone={(minutes) => {
-              saveRecoverySession(owner, k, { date: today(), minutes });
+              saveRecoverySession(owner, k, { date: day ?? today(), minutes });
               const next = loadRecoveryLog(owner);
               setLog(next);
               if (kinds.every((x) => next[x])) onDone();

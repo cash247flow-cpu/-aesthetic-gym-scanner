@@ -45,6 +45,7 @@ export function saveCardioPlan(plan: CardioPlan | null) {
 
 export function CardioCard({
   owner,
+  day,
   plan,
   unit,
   onChange,
@@ -55,6 +56,8 @@ export function CardioCard({
 }: {
   /** The workout this cardio belongs to (its history id); each workout keeps its own log. */
   owner: string;
+  /** The workout's day (YYYY-MM-DD); defaults to today. */
+  day?: string;
   plan: CardioPlan;
   unit: Unit;
   onChange: (plan: CardioPlan) => void;
@@ -69,7 +72,7 @@ export function CardioCard({
   const speedUnit = unit === "kg" ? "km/h" : "mph";
 
   const [last, setLast] = useState<CardioLog | null>(() => loadLastLog(machine));
-  const [todayLog, setTodayLog] = useState(() => loadOwnLog(owner, machine, today()));
+  const [todayLog, setTodayLog] = useState(() => loadOwnLog(owner, machine, day ?? today()));
   const [speed, setSpeed] = useState(todayLog?.speed ?? "");
   const [incline, setIncline] = useState(todayLog?.incline ?? "");
   // StairMaster level starts at the plan's target (level 7) until something is logged.
@@ -103,7 +106,7 @@ export function CardioCard({
 
   // Switching machine loads that machine's history (this workout's own log for today).
   useEffect(() => {
-    const t = loadOwnLog(owner, machine, today());
+    const t = loadOwnLog(owner, machine, day ?? today());
     setLast(loadLastLog(machine));
     setTodayLog(t);
     setSpeed(t?.speed ?? "");
@@ -111,7 +114,7 @@ export function CardioCard({
     setLevel(t?.level ?? targetLevelRef.current);
     setFinished(t !== null);
     firedRef.current = false;
-  }, [machine, owner]);
+  }, [machine, owner, day]);
 
   // Edits made after finishing still update today's saved entry.
   function editField(key: "speed" | "incline" | "level", value: string) {
@@ -127,7 +130,7 @@ export function CardioCard({
   function finish(elapsedMinutes: number) {
     if (firedRef.current) return;
     firedRef.current = true;
-    const log: CardioLog = { date: today(), minutes: elapsedMinutes, speed, incline, level };
+    const log: CardioLog = { date: day ?? today(), minutes: elapsedMinutes, speed, incline, level };
     saveOwnLog(owner, machine, log);
     setTodayLog(log);
     setLast(log);

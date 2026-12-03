@@ -10,7 +10,8 @@ import { loadWorkouts } from "@/lib/achievements/workoutRecords";
 
 export type { Unit };
 export type Row = { weight: string; reps: string; done: boolean };
-// One record per exercise: today's sets plus the last earlier session's sets ("Previous").
+// One record per exercise: the current workout's sets plus the last earlier session's sets
+// ("Previous"). "Today" is the workout's day, which stays the day it started past midnight.
 // `unit` / `prevUnit` say what unit the numbers were typed in. Logs saved before units were
 // recorded have neither: their unit is matched against the finished workout or asked for
 // (lib/logUnits.ts) — never assumed from the current toggle.
@@ -76,8 +77,11 @@ export function SetLogger({
   unit,
   onSetDone,
   onProgress,
+  day,
 }: {
   exercise: string;
+  /** The workout's day (YYYY-MM-DD); defaults to today. */
+  day?: string;
   sets: string;
   reps: string;
   unit: Unit;
@@ -85,14 +89,17 @@ export function SetLogger({
   onSetDone: (allDone: boolean) => void;
   onProgress?: (done: number, total: number) => void;
 }) {
+  const workoutDay = day ?? today();
   const [initial] = useState(() => {
     const rec = loadRecord(exercise);
-    const isToday = rec?.date === today();
+    const isToday = rec?.date === workoutDay;
     // Units for a legacy log come from the finished workout or the user — never from the toggle.
     const res = rec ? resolveLog(rec, exercise, loadWorkouts()) : null;
     const prevRes = (isToday ? res?.prevSets : res?.sets) ?? { unit: null, source: "no-weights" as const };
     const todayRes = isToday ? res!.sets : { unit: null, source: "no-weights" as const };
-    const prevRaw = (isToday ? rec?.prevSets : rec?.sets)?.filter(hasData) ?? [];
+    // Only sets that were actually done count: prefilled targets left unticked never happened.
+    // (Very old records have no tick field; their sets are kept.)
+    const prevRaw = (isToday ? rec?.prevSets : rec?.sets)?.filter((r) => r.done !== false && hasData(r)) ?? [];
     // Everything known is shown in the current unit; ambiguous numbers are shown as typed.
     const prevUnit: Unit | null = prevRes.source === "ambiguous" ? null : (prevRes.unit ?? unit);
     const rowsUnit: Unit | null = todayRes.source === "ambiguous" ? null : (todayRes.unit ?? unit);
@@ -113,7 +120,7 @@ export function SetLogger({
     () => initial.todayRows ?? (plan ? plan.targets.map((t) => ({ weight: t.weight, reps: t.reps, done: false })) : Array.from({ length: count }, emptyRow)),
   );
   const [rowsUnit, setRowsUnit] = useState<Unit | null>(initial.rowsUnit);
-  const [answer, setAnswer] = useState<LogRecord["unitAnswer"]>(initial.rec?.date === today() ? initial.rec?.unitAnswer : undefined);
+  const [answer, setAnswer] = useState<LogRecord["unitAnswer"]>(initial.rec?.date === workoutDay ? initial.rec?.unitAnswer : undefined);
   const isTarget = (i: number, field: "weight" | "reps", value: string) =>
     !!plan?.targets[i] && plan.targets[i][field] === value && value !== "";
   const ambiguous = prevUnit === null || rowsUnit === null;
@@ -135,7 +142,7 @@ export function SetLogger({
 
   function save(sets: Row[], prevSets: Row[], u: Unit | null, pu: Unit | null, ans: LogRecord["unitAnswer"]) {
     saveRecord(exercise, {
-      date: today(),
+      date: workoutDay,
       sets,
       prevSets,
       ...(u ? { unit: u } : {}),
@@ -146,7 +153,7 @@ export function SetLogger({
 
   /** The user says which unit the legacy numbers were typed in. Originals are kept for Undo. */
   function confirmUnit(u: Unit) {
-    const original = { sets: initial.rec?.date === today() ? rows : [], prevSets: prev, date: initial.rec?.date ?? today() };
+    const original = { sets: initial.rec?.date === workoutDay ? rows : [], prevSets: prev, date: initial.rec?.date ?? workoutDay };
     const ans = { unit: u, at: Date.now(), original };
     const nextPrev = prevUnit === null ? convertRows(prev, u, unit) : prev;
     const nextRows = rowsUnit === null ? convertRows(rows, u, unit) : rows;

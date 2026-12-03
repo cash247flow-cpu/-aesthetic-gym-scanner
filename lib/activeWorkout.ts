@@ -1,7 +1,9 @@
 // The workout in progress: its plan (so it can be reopened without a new photo) and its timer.
 // The timer is stored as timestamps, so it keeps counting while the phone is locked or the app
-// is closed, and pausing freezes it. One workout is active at a time; it lasts until it's ended
-// or the day is over.
+// is closed, and pausing freezes it. One workout is active at a time. It lasts until it's ended,
+// or until its day is over, except that a started workout carries on past midnight while it's
+// still in use (last activity within IDLE_LIMIT_MS), so a late session can be left and resumed.
+// It keeps the date it started on: its sets, cardio and history entry all belong to that day.
 
 import type { MakeupFor } from "@/lib/missed";
 import type { PlanResult, SessionKey } from "@/lib/plan";
@@ -17,16 +19,24 @@ export type ActiveWorkout = {
   elapsedMs: number; // time banked before the current running stretch
   runningSince: number | null; // set while the timer runs
   started: boolean;
+  /** Last time the workout was saved (opened, timer changed, a set ticked). */
+  updatedAt?: number;
 };
+
+/** A workout started on an earlier day stays resumable while it was used within this long. */
+export const IDLE_LIMIT_MS = 6 * 60 * 60 * 1000;
 
 const KEY = "ags:active-workout";
 
-export function loadActive(): ActiveWorkout | null {
+export function loadActive(now = Date.now(), today = todayStr()): ActiveWorkout | null {
   try {
     const a = JSON.parse(localStorage.getItem(KEY) ?? "null") as ActiveWorkout | null;
-    // A workout left open from an earlier day is over; its logged sets were already saved.
-    if (!a || a.date !== todayStr()) return null;
-    return a;
+    if (!a) return null;
+    if (a.date === today) return a;
+    // Past midnight: a started workout that was in use recently carries on (same day, same sets).
+    // Otherwise a workout left open from an earlier day is over; its logged sets were already saved.
+    const recent = typeof a.updatedAt === "number" && now - a.updatedAt >= 0 && now - a.updatedAt < IDLE_LIMIT_MS;
+    return a.started && a.date < today && recent ? a : null;
   } catch {
     return null;
   }
@@ -34,7 +44,7 @@ export function loadActive(): ActiveWorkout | null {
 
 export function saveActive(a: ActiveWorkout | null) {
   try {
-    if (a) localStorage.setItem(KEY, JSON.stringify(a));
+    if (a) localStorage.setItem(KEY, JSON.stringify({ ...a, updatedAt: Date.now() }));
     else localStorage.removeItem(KEY);
   } catch {
     /* ignore */

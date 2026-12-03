@@ -156,7 +156,7 @@ test("finish workout: sets typed in kg are stored in lb even if the toggle now s
       unit: "kg",
       prevUnit: "kg",
       sets: [{ weight: "30", reps: "10", done: true }],
-      prevSets: [{ weight: "28", reps: "10", done: false }],
+      prevSets: [{ weight: "28", reps: "10", done: true }],
     }),
     "ags:log:Leg Press": JSON.stringify({ date: today, unit: "lb", sets: [{ weight: "900", reps: "", done: true }], prevSets: [] }),
     "ags:pr:Leg Press": JSON.stringify({ date: "2026-01-01", before: null, best: { weight: 300, setVolume: 3000, reps: 0 }, bestDate: {} }),

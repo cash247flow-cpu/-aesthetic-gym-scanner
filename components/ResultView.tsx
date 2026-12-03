@@ -123,11 +123,15 @@ export function ResultView({
 
   // The id this workout's cardio is saved under — the same id its history entry gets. Fixed at
   // open time, so a workout still open past midnight keeps finding its own cardio.
-  const [cardioOwner] = useState(() => workoutId(new Date().toLocaleDateString("en-CA"), plan.sessionLabel, makeup?.date));
+  // The workout's day: the day it started, even if it runs past midnight. Its sets, cardio and
+  // history entry all belong to it.
+  const [day] = useState(() => workout?.date ?? new Date().toLocaleDateString("en-CA"));
+  const [cardioOwner] = useState(() => workoutId(day, plan.sessionLabel, makeup?.date));
 
   const record = () =>
     finishWorkout({
       cardioOwner,
+      date: day,
       durationMin: durationMin(),
       session: plan.sessionLabel,
       label: plan.sessionLabel,
@@ -223,7 +227,8 @@ export function ResultView({
   }
 
   function onSetDone(slideIndex: number, ex: PlannedExercise, allDone: boolean) {
-    if (workout && !workout.started) timerStart(); // first set starts the workout clock
+    // The first set starts the workout clock; every set marks the workout as in use.
+    if (workout) updateWorkout(workout.started ? workout : startTimer(workout));
     startRest(ex);
     if (allDone) advanceFrom(slideIndex);
   }
@@ -497,6 +502,7 @@ export function ResultView({
             {sl.kind === "cardio" && cardio ? (
               <CardioCard
                 owner={cardioOwner}
+                day={day}
                 plan={cardio}
                 unit={unit}
                 onChange={updateCardio}
@@ -507,6 +513,7 @@ export function ResultView({
             ) : sl.kind === "recovery" && recovery ? (
               <RecoveryCard
                 owner={cardioOwner}
+                day={day}
                 plan={recovery}
                 onChange={updateRecovery}
                 onFinishedChange={onRecoveryFinishedChange}
@@ -515,6 +522,7 @@ export function ResultView({
             ) : sl.kind === "lift" ? (
               <ExerciseCard
                 ex={sl.ex}
+                day={day}
                 index={sl.liftIndex + 1}
                 unit={unit}
                 onStartRest={() => startRest(sl.ex)}
@@ -664,6 +672,7 @@ function ArrowButton({ dir, disabled, onClick }: { dir: "prev" | "next"; disable
 
 function ExerciseCard({
   ex,
+  day,
   index,
   unit,
   onStartRest,
@@ -672,6 +681,7 @@ function ExerciseCard({
   onSwap,
 }: {
   ex: PlannedExercise;
+  day: string;
   index: number;
   unit: Unit;
   onStartRest: () => void;
@@ -794,6 +804,7 @@ function ExerciseCard({
 
       <SetLogger
         exercise={ex.name}
+        day={day}
         sets={ex.sets}
         reps={ex.reps}
         unit={unit}
