@@ -4,6 +4,7 @@
 // Only a confirmed inventory amount in a unit that converts cleanly is subtracted. Anything unclear
 // (no amount, a unit that doesn't convert, or lentils / quinoa, whose recipe amounts are cooked
 // weight while food on hand is usually dry) is added in full with a note, never guessed.
+// Rice is the same: its recipe amount is cooked weight.
 
 import type { GroceryItem } from "@/lib/nutrition/grocery";
 import { newId } from "@/lib/nutrition/store";
@@ -28,7 +29,11 @@ const SHOP: Record<string, { name: string; match: RegExp; note?: string; cooked?
   mushrooms: { name: "Mushrooms", match: /mushroom/i },
   spinach: { name: "Spinach", match: /spinach/i },
   "red onion": { name: "Red onion", match: /red onion/i },
-  "roma tomato": { name: "Roma tomatoes", match: /tomato/i },
+  // Not tomato paste, which is its own line.
+  "roma tomato": { name: "Roma tomatoes", match: /^(?!.*paste).*tomato/i },
+  "basmati rice": { name: "Basmati rice", match: /basmati|^(?!.*cauliflower).*\brice\b/i, note: "cooked weight", cooked: true },
+  "tomato paste": { name: "Tomato paste", match: /tomato paste/i },
+  avocado: { name: "Avocados", match: /avocado/i, note: "flesh weight" },
   cauliflower: { name: "Cauliflower", match: /cauliflower/i },
   blueberries: { name: "Blueberries", match: /blueberr/i },
   kiwi: { name: "Kiwi", match: /kiwi/i },

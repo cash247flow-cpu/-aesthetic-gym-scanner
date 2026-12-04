@@ -22,8 +22,11 @@ const KIND: Record<string, FoodKind> = {
   "roma tomato": "F",
   cauliflower: "F",
   "olive oil": "F", // cooked with, and eaten with, the veggies
+  avocado: "F", // the bowl's fat, eaten with the veggies
   "black lentils": "C",
   quinoa: "C",
+  "basmati rice": "C",
+  "tomato paste": "C", // cooked into the rice
   "purple potato": "C",
   blueberries: "C",
   kiwi: "C",

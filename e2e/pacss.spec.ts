@@ -866,6 +866,14 @@ test("macros & recipes: budget from body weight, recipes to match, and Use as my
   await expect(page.locator('[aria-label="Recipes"]')).toContainText("Written for 1,650 kcal");
   await expect(page.locator('[aria-label="Breakfast"]')).toContainText("7 egg whites");
   await expect(page.locator('[aria-label="Lunch"]')).toContainText("Carb-heavy");
+  const lunch = page.locator('[aria-label="Lunch"]');
+  await expect(lunch).toContainText("50 g basmati rice, cooked, with the tomato paste");
+  await expect(lunch).toContainText("10 g tomato paste, cooked into the rice");
+  await expect(lunch).toContainText("30 g avocado, sliced");
+  await expect(lunch).toContainText("together in the Instant Pot");
+  await expect(lunch).not.toContainText("potato");
+  await lunch.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("tomato-rice-lunch.png") });
   await expect(page.locator('[aria-label="Weekly rotation"]')).toContainText("Salmon + lentils");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ags:macros:calc")!))).toEqual({ weightLb: 165, mode: "aggressive" });
   expect(await page.evaluate(() => localStorage.getItem("ags:meals:targets"))).toBeNull(); // not until tapped
@@ -921,6 +929,12 @@ test("macros & recipes: a week's shopping goes to the grocery list, less food on
   const list = await page.evaluate(() => JSON.parse(localStorage.getItem("ags:nutrition:grocery")!));
   expect(list.find((i: { name: string }) => i.name === "Wild salmon")).toMatchObject({ qty: 930, unit: "g", from: "meal" });
   expect(list.find((i: { name: string }) => i.name === "Sardines")).toBeUndefined();
+  // Tomato rice and avocado for the week; tomato paste and roma tomatoes are separate lines.
+  expect(list.find((i: { name: string }) => i.name === "Basmati rice")).toMatchObject({ qty: 350, unit: "g" });
+  expect(list.find((i: { name: string }) => i.name === "Tomato paste")).toMatchObject({ qty: 70, unit: "g" });
+  expect(list.find((i: { name: string }) => i.name === "Roma tomatoes")).toBeTruthy();
+  expect(list.find((i: { name: string }) => i.name === "Avocados")).toMatchObject({ qty: 210, unit: "g" });
+  expect(list.find((i: { name: string }) => /potato/i.test(i.name))).toBeUndefined();
   // A second tap updates the same lines instead of adding another week or duplicates.
   await shop.locator('button:has-text("Update the week on my grocery list")').click();
   await expect(shop.locator("[role=status]")).toContainText("not added twice");
@@ -929,6 +943,9 @@ test("macros & recipes: a week's shopping goes to the grocery list, less food on
   expect(again.find((i: { name: string }) => i.name === "Wild salmon").qty).toBe(930);
   await shop.locator('button:has-text("Open grocery list")').click();
   await expect(page.locator("text=Wild salmon").first()).toBeVisible();
+  await expect(page.locator("text=Tomato paste").first()).toBeVisible();
+  await page.locator("text=Basmati rice").first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("tomato-rice-grocery.png") });
   await page.locator("button:has-text('Back')").first().click();
   await expect(page.locator("h1")).toContainText("Macros & recipes");
 });

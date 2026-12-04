@@ -11,6 +11,12 @@
 // than their calories (small amounts in vegetables, fruit and lean protein aren't listed), so the
 // grams stay below the 40 / 35 / 25 split; the recipes screen shows the difference.
 //
+// Tomato rice and avocado (the owner's additions, 2026-12-04) have no line in the owner's recipes,
+// so their numbers come from USDA FoodData Central (SR Legacy, per 100 g): basmati rice as
+// "Rice, white, long-grain, regular, enriched, cooked" (FDC 168878; SR Legacy has no basmati entry),
+// "Tomato products, canned, paste, without salt added" (FDC 170459) and "Avocados, raw, all
+// commercial varieties" (FDC 171705). Unlike the owner's lines, these list their protein too.
+//
 // For any other budget the nearest plan is scaled: each amount is multiplied by budget ÷ what the
 // plan's ingredients add up to, and rounded to something you can measure (5 g, a whole egg white, half a can,
 // half a kiwi, half a teaspoon), and its macros follow the rounded amount.
@@ -47,6 +53,20 @@ const ing = (name: string, amount: number, unit: IngUnit, kcal: number, protein:
   ...(prep ? { prep } : {}),
 });
 
+/** A line from USDA per-100 g values (see the note above). */
+const usda = (name: string, per100: [number, number, number, number], amount: number, prep: string): Ingredient => {
+  const [kcal, protein, carbs, fat] = per100.map((v) => (v * amount) / 100);
+  return ing(name, amount, "g", kcal, protein, carbs, fat, prep);
+};
+const RICE: [number, number, number, number] = [130, 2.69, 28.17, 0.28]; // FDC 168878
+const TOMATO_PASTE: [number, number, number, number] = [82, 4.32, 18.9, 0.47]; // FDC 170459
+const AVOCADO: [number, number, number, number] = [160, 2.0, 8.53, 14.66]; // FDC 171705
+const tomatoRice = (riceG: number) => [
+  usda("basmati rice", RICE, riceG, "cooked, with the tomato paste"),
+  usda("tomato paste", TOMATO_PASTE, 10, "cooked into the rice"),
+];
+const avocado = (g: number) => usda("avocado", AVOCADO, g, "sliced");
+
 /** The owner's line at a new amount, its calories and macros in proportion. */
 const resize = (i: Ingredient, amount: number): Ingredient => {
   const r = amount / i.amount;
@@ -59,6 +79,9 @@ const SCRAMBLE_STEPS = [
   "Push the veggies aside and scramble the egg whites in the same pan.",
   "Plate with the sardines, the seared tilapia and the kiwi.",
 ];
+
+const TOMATO_RICE_STEP =
+  "Cook the basmati rice and tomato paste together in the Instant Pot: stir the paste into the water, add the rinsed rice, and cook as you usually cook rice there. Weigh the cooked rice for the bowl (a batch keeps for later lunches).";
 
 const STEW_STEPS = [
   "Sauté the red onion and mushrooms in the sauté oil until soft.",
@@ -93,30 +116,32 @@ const PLAN_1650: RecipePlan = {
     },
     {
       meal: "lunch",
-      title: "Salmon & Lentil Bowl with Roasted Veggies",
+      title: "Salmon & Lentil Bowl with Tomato Rice, Avocado & Roasted Veggies",
       style: "Carb-heavy",
       ingredients: [
         resize(ing("wild salmon", 100, "g", 188, 23, 0, 10, "baked"), 90),
         ing("chicken breast", 50, "g", 83, 16, 0, 1.8, "grilled"),
         ing("black lentils", 120, "g", 132, 10, 22, 0, "cooked"),
         ing("quinoa", 30, "g", 36, 0, 6, 0, "cooked"),
-        ing("purple potato", 120, "g", 104, 0, 24, 0, "roasted"),
+        ...tomatoRice(50),
         ing("mushrooms", 80, "g", 18, 0, 2, 0, "roasted"),
         ing("spinach", 60, "g", 14, 1.5, 2, 0, "wilted"),
         ing("red onion", 40, "g", 16, 0, 4, 0, "roasted"),
         ing("roma tomato", 80, "g", 14, 0, 3, 0, "roasted"),
+        avocado(30),
         ing("olive oil", 0.5, "tsp", 22, 0, 0, 2.5, "drizzled"),
-        ing("blueberries", 80, "g", 46, 0, 11, 0),
+        resize(ing("blueberries", 80, "g", 46, 0, 11, 0), 50),
         ing("kiwi", 0.5, "kiwi", 21, 0, 5, 0),
       ],
       steps: [
-        "Roast the potato, mushrooms, red onion and tomato on one sheet pan (200 °C / 400 °F, about 25 min).",
+        TOMATO_RICE_STEP,
+        "Roast the mushrooms, red onion and tomato on one sheet pan (200 °C / 400 °F, about 20 min).",
         "Bake the salmon alongside (12–15 min).",
         "Cook the lentils and quinoa; wilt the spinach into the hot lentils at the end.",
         "Grill the chicken and slice it.",
-        "Build the bowl: lentils, spinach and quinoa → roasted veg → salmon and chicken → drizzle the olive oil → blueberries and kiwi.",
+        "Build the bowl: tomato rice, lentils, spinach and quinoa → roasted veg → salmon and chicken → sliced avocado → drizzle the olive oil → blueberries and kiwi.",
       ],
-      why: "The carb-heavy meal of the day: potato, lentils, quinoa and fruit carry most of the carbs, while the salmon and chicken carry the protein.",
+      why: "The carb-heavy meal of the day: tomato rice, lentils, quinoa and fruit carry most of the carbs, the salmon and chicken carry the protein, and the avocado adds fat.",
     },
     {
       meal: "dinner",
@@ -165,27 +190,29 @@ const PLAN_1815: RecipePlan = {
     },
     {
       meal: "lunch",
-      title: "Salmon & Lentil Bowl with Wilted Spinach, Onion & Tomato",
+      title: "Salmon & Lentil Bowl with Tomato Rice, Avocado & Wilted Spinach",
       style: "Carb-heavy",
       ingredients: [
         ing("wild salmon", 120, "g", 225, 28, 0, 12, "baked"),
         ing("black lentils", 150, "g", 165, 12, 27, 0, "cooked"),
         ing("quinoa", 20, "g", 24, 0, 4, 0, "cooked"),
-        ing("purple potato", 150, "g", 130, 0, 30, 0, "roasted"),
+        ...tomatoRice(65),
         ing("mushrooms", 100, "g", 22, 0, 3, 0, "roasted"),
         ing("spinach", 80, "g", 18, 2, 3, 0, "wilted"),
         ing("red onion", 50, "g", 20, 0, 5, 0, "roasted"),
         ing("roma tomato", 100, "g", 18, 0, 4, 0, "roasted"),
-        ing("blueberries", 100, "g", 57, 0, 14, 0),
+        avocado(30),
+        resize(ing("blueberries", 100, "g", 57, 0, 14, 0), 80),
         ing("kiwi", 0.5, "kiwi", 21, 0, 5, 0),
       ],
       steps: [
-        "Roast the potato, mushrooms, red onion and tomato on one lined sheet pan (200 °C / 400 °F, about 25 min).",
+        TOMATO_RICE_STEP,
+        "Roast the mushrooms, red onion and tomato on one lined sheet pan (200 °C / 400 °F, about 20 min).",
         "Bake the salmon alongside (12–15 min).",
         "Cook the lentils and quinoa; wilt the spinach into the hot lentils at the end.",
-        "Build the bowl: lentils, spinach and quinoa → roasted veg → salmon → blueberries and kiwi.",
+        "Build the bowl: tomato rice, lentils, spinach and quinoa → roasted veg → salmon → sliced avocado → blueberries and kiwi.",
       ],
-      why: "The carb-heavy meal of the day: potato, lentils, quinoa and fruit carry most of the carbs. The olive-oil drizzle is left off this bowl.",
+      why: "The carb-heavy meal of the day: tomato rice, lentils, quinoa and fruit carry most of the carbs. The avocado adds fat; the olive-oil drizzle is left off this bowl.",
     },
     {
       meal: "dinner",
