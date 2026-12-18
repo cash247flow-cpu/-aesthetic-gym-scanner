@@ -49,24 +49,29 @@ const AB_NAMES = new Set(
 );
 const hasAbs = (h: HistoryEntry) => (h.exercises ?? []).some((n) => AB_NAMES.has(n));
 
+/** The cardio a day plans: Cardio Day on a rest day, otherwise the cardio plan (if it's on). */
+export function cardioLabelFor(plan: DayPlan, cardio = loadCardioPlan()): string | null {
+  if (plan.choice === "rest") return "Cardio Day";
+  return cardio ? `${MACHINE_LABEL[cardio.machine]} ${cardio.minutes} min` : null;
+}
+
 /** Freeze each past day's plan the first time it's seen; today always follows the current week. */
 function snapshots(today: string, since: string): Record<string, Snapshot> {
   const snaps = read<Record<string, Snapshot>>(SNAP_KEY, {});
   const week = loadWeek();
   const cardio = loadCardioPlan();
-  const cardioLabel = cardio ? `${MACHINE_LABEL[cardio.machine]} ${cardio.minutes} min` : null;
   let changed = false;
   for (let d = weekStart(today) < since ? since : weekStart(today); d <= today; d = addDays(d, 1)) {
     if (snaps[d] && d !== today) continue;
     const plan = week[dayOfWeek(d)];
-    snaps[d] = { ...plan, cardio: plan.choice === "rest" ? "Cardio Day" : cardioLabel };
+    snaps[d] = { ...plan, cardio: cardioLabelFor(plan, cardio) };
     changed = true;
   }
   if (changed) write(SNAP_KEY, snaps);
   return snaps;
 }
 
-function itemsFor(date: string, snap: Snapshot): Omit<DayItem, "status">[] {
+export function itemsFor(date: string, snap: Snapshot): Omit<DayItem, "status">[] {
   const items: Omit<DayItem, "status">[] = [];
   if (snap.choice !== "rest") items.push({ key: `${date}:lift`, date, kind: "lift", label: snap.name, session: snap.choice });
   if (snap.abs && snap.choice !== "legs") items.push({ key: `${date}:abs`, date, kind: "abs", label: "Abs", session: "abs" });
