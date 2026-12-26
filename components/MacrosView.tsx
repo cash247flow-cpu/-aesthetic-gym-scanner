@@ -13,6 +13,8 @@ import { recipesAsPlan } from "@/lib/recipeMeals";
 import { loadGrocery, saveGrocery } from "@/lib/nutrition/grocery";
 import { loadInventory } from "@/lib/nutrition/inventory";
 import { addWeekToGrocery, isRecipeItem, shopText, weekShopping, type ShopResult } from "@/lib/recipeGrocery";
+import { BAND_RULE, KCAL_MAX, bandOf as bandOfPlanned, deficitFor, eatFor, lbPerWeek, loadDeficit, parseKcal, saveDeficit } from "@/lib/deficit";
+import { readToday } from "@/lib/nutrition/today";
 import { MEAL_LABEL, ROTATION, ROTATION_NOTE, dayTotals, ingredientText, plansFor, totalsOf, type Recipe, type Totals } from "@/lib/recipes";
 
 const n = (v: number) => Math.round(v).toLocaleString();
@@ -147,6 +149,8 @@ export function MacrosView({ onBack, onMealPlan, onGrocery }: { onBack: () => vo
           <p className="mt-3 text-sm text-zinc-400">Enter your weight to see your budget and the recipes to match.</p>
         )}
       </section>
+
+      {budget && <DeficitCard dac={budget.kcal} />}
 
       {budget && <RecipesFor budget={budget.kcal} target={asTargets(budget)} phase={phase} onGrocery={onGrocery} onMealPlan={onMealPlan} />}
     </section>
@@ -449,5 +453,138 @@ function UseAsPlan({
         </div>
       )}
     </div>
+  );
+}
+
+const lb2 = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
+const BAND_TONE = { under: "text-amber-300", in: "text-lime-300", over: "text-amber-300" } as const;
+
+function KcalBox({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {
+  return (
+    <label className="block">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{label}</span>
+      <input
+        inputMode="numeric"
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, "").slice(0, 5))}
+        className="mt-1 h-11 w-full rounded-lg bg-zinc-800 px-3 text-base tabular-nums text-zinc-100 focus:outline-none focus:ring-2 focus:ring-lime-400"
+      />
+      {hint && <span className="mt-0.5 block text-[11px] text-zinc-500">{hint}</span>}
+    </label>
+  );
+}
+
+/** Steps 3 and 4 of the template: the deficit from what was eaten and burned, and a deficit to plan for. */
+function DeficitCard({ dac }: { dac: number }) {
+  // Today's intake from the food log, meal ticks or a Cronometer import, as a starting value.
+  const [logged] = useState(() => {
+    const k = Math.round(readToday().intake.totals.kcal);
+    return k > 0 ? k : null;
+  });
+  const [saved] = useState(loadDeficit);
+  const [eatenText, setEatenText] = useState(logged !== null ? String(logged) : "");
+  const [burnText, setBurnText] = useState(String(saved.burn));
+  const [planned, setPlanned] = useState(saved.planned);
+
+  const eaten = parseKcal(eatenText, KCAL_MAX.eaten);
+  const burn = parseKcal(burnText, KCAL_MAX.burn);
+  const r = eaten !== null && burn !== null ? deficitFor(dac, eaten, burn) : null;
+  const planBurn = burn ?? saved.burn;
+  const planWeek = lbPerWeek(planned);
+
+  function setBurn(v: string) {
+    setBurnText(v);
+    const b = parseKcal(v, KCAL_MAX.burn);
+    if (b !== null) saveDeficit({ burn: b, planned });
+  }
+  function stepPlanned(delta: number) {
+    const next = Math.min(KCAL_MAX.planned, Math.max(0, planned + delta));
+    setPlanned(next);
+    saveDeficit({ burn: planBurn, planned: next });
+  }
+
+  return (
+    <section aria-label="Deficit" className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+      <p className="font-semibold">Your deficit</p>
+      <p className="mt-1 text-xs text-zinc-400">Deficit = {n(dac)} − (eaten − workout burn). Weekly loss = deficit ÷ 3,500 × 7.</p>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <KcalBox
+          label="Eaten (kcal)"
+          value={eatenText}
+          onChange={setEatenText}
+          hint={logged !== null ? `From today's log: ${n(logged)}` : "Nothing logged today yet"}
+        />
+        <KcalBox label="Burn (kcal)" value={burnText} onChange={setBurn} hint="Your workout estimate" />
+      </div>
+      {((eatenText !== "" && eaten === null) || (burnText !== "" && burn === null)) && (
+        <p className="mt-1 text-xs text-amber-300">Check the numbers — that doesn&apos;t look like a day&apos;s calories.</p>
+      )}
+
+      {r ? (
+        <>
+          <table aria-label="Deficit math" className="mt-3 w-full text-sm">
+            <tbody>
+              <tr>
+                <td className="py-1 text-zinc-400">Allotted (DAC)</td>
+                <td className="py-1 text-right tabular-nums">{n(r.dac)}</td>
+              </tr>
+              <tr>
+                <td className="py-1 text-zinc-400">Eaten</td>
+                <td className="py-1 text-right tabular-nums">{n(r.eaten)}</td>
+              </tr>
+              <tr>
+                <td className="py-1 text-zinc-400">− Workout burn</td>
+                <td className="py-1 text-right tabular-nums">{n(r.burn)}</td>
+              </tr>
+              <tr className="border-t border-zinc-800">
+                <td className="py-1 text-zinc-400">Actual calories</td>
+                <td className="py-1 text-right tabular-nums">{n(r.actual)}</td>
+              </tr>
+              <tr>
+                <td className="py-1 font-semibold">Deficit</td>
+                <td aria-label="Deficit kcal" className="py-1 text-right font-semibold tabular-nums">
+                  {n(r.deficit)} kcal
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p aria-label="Weekly loss" className="mt-2 text-2xl font-bold tabular-nums">
+            {lb2(r.lbWeek)} <span className="text-base font-semibold text-zinc-400">lb a week</span>
+          </p>
+          <p className="text-xs text-zinc-500">
+            {n(r.deficit)} ÷ 3,500 = {lb2(r.lbDay)} lb a day × 7
+          </p>
+          <p role="status" className={`mt-1 text-sm ${BAND_TONE[r.band]}`}>
+            {BAND_RULE[r.band]}
+          </p>
+        </>
+      ) : (
+        <p className="mt-3 text-sm text-zinc-400">Enter what you ate and burned to see the deficit.</p>
+      )}
+
+      <div aria-label="Plan a deficit" role="group" className="mt-4 border-t border-zinc-800 pt-3">
+        <p className="text-sm font-semibold">Plan a deficit</p>
+        <div className="mt-2 flex items-center gap-2">
+          <button type="button" aria-label="Smaller deficit" onClick={() => stepPlanned(-100)} className="h-10 w-12 rounded-lg bg-zinc-800 text-lg font-semibold">
+            −
+          </button>
+          <p aria-label="Planned deficit" className="flex-1 text-center text-lg font-bold tabular-nums">
+            {n(planned)} kcal
+          </p>
+          <button type="button" aria-label="Bigger deficit" onClick={() => stepPlanned(100)} className="h-10 w-12 rounded-lg bg-zinc-800 text-lg font-semibold">
+            +
+          </button>
+        </div>
+        <p aria-label="Planned result" className="mt-2 text-sm text-zinc-300">
+          Eat {n(eatFor(dac, planned, planBurn))} kcal with a {n(planBurn)} kcal burn → {lb2(planWeek)} lb a week.
+        </p>
+        <p className={`text-xs ${BAND_TONE[bandOfPlanned(planWeek)]}`}>{BAND_RULE[bandOfPlanned(planWeek)]}</p>
+      </div>
+      <p className="mt-3 text-xs text-zinc-500">
+        Arithmetic from your own template, not medical advice. Nothing here changes your targets or meals.
+      </p>
+    </section>
   );
 }
